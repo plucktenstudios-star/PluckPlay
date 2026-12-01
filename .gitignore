@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.m3u
+*.m3u8
+*.log
+.env
+.env.*
+assinatura.dpapi.json
+Backups/
+Distribuicao/
+.release-work/
