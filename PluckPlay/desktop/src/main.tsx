@@ -19,6 +19,7 @@ const transport = connected?.catalogRequest ?? (androidDemo?.hasCatalog?.() && a
 const online = transport ? cloudLibrary(transport) : undefined
 if (online) setCloudLookup(online.enrichTitle)
 const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
+if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
 const api = online ?? androidLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined
@@ -73,7 +74,7 @@ function DetailView({ value, back, open, play, favorite }: {
   const [metadata, setMetadata] = useState<TitleMetadata>({})
   const [checked, setChecked] = useState(false)
   const { id, kind, overview, poster, backdrop, rating } = value.title
-  const enrich = online?.enrichTitle ?? connected?.enrichTitle
+  const enrich = online?.enrichTitle ?? androidLocal?.enrichTitle ?? connected?.enrichTitle
   const fetchDetails = Boolean(enrich && kind !== 'live' && (!overview || !poster || !backdrop || !rating))
   const item = { ...value.title, ...metadata }
   if (value.seasons.length) item.runtime = value.title.runtime
@@ -221,12 +222,14 @@ function PlaybackPreferences() {
 
   return <div className="playback-settings" id="playback-settings">
     {settings && <>
-      <h2>VLC</h2>
-      <p>{settings.vlcDirectory || 'VLC de 64 bits ainda não detectado.'}</p>
-      <button className="quiet-button" disabled={busy} onClick={() => change(api.chooseVlc, 'VLC configurado.', 'Selecione uma instalação completa do VLC de 64 bits.')}>Selecionar vlc.exe</button>
+      {!androidLocal && <>
+        <h2>VLC</h2>
+        <p>{settings.vlcDirectory || 'VLC de 64 bits ainda não detectado.'}</p>
+        <button className="quiet-button" disabled={busy} onClick={() => change(api.chooseVlc, 'VLC configurado.', 'Selecione uma instalação completa do VLC de 64 bits.')}>Selecionar vlc.exe</button>
+      </>}
       <form onSubmit={event => { event.preventDefault(); void saveCredential() }}>
         <h2>Capas do TMDB</h2>
-        <label htmlFor="tmdb-credential">{settings.tmdbConfigured ? 'Credencial salva neste perfil do Windows.' : 'API Key ou API Read Access Token'}</label>
+        <label htmlFor="tmdb-credential">{settings.tmdbConfigured ? (androidLocal ? 'Credencial salva neste aparelho.' : 'Credencial salva neste perfil do Windows.') : 'API Key ou API Read Access Token'}</label>
         <input id="tmdb-credential" type="password" autoComplete="off" maxLength={2055} required={!settings.tmdbConfigured}
           placeholder={settings.tmdbConfigured ? 'Cole outra credencial para substituir' : undefined} value={secret} onChange={event => setSecret(event.target.value)} />
         <div className="flex flex-wrap gap-2">
@@ -465,10 +468,10 @@ function App() {
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
             <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Atualizar playlists por link' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
-            {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
-              onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
-              <MonitorPlay /><span><strong>Player e capas</strong><small>Gerencie o VLC e a conexão com o TMDB.</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
-            </button>}
+            <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
+              onClick={() => (connected || androidLocal) ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
+              <MonitorPlay /><span><strong>{androidLocal ? 'Capas do TMDB' : 'Player e capas'}</strong><small>{androidLocal ? 'Configure a chave oficial do TMDB para capas e sinopses.' : 'Gerencie o VLC e a conexão com o TMDB.'}</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
+            </button>
             {showPlaybackSettings && <PlaybackPreferences />}
             <button onClick={() => play('demo')}><CircleHelp /><span><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span><ArrowRight /></button>
             {androidLocal && <button disabled={busy} onClick={() => perform(androidLocal.clear)}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists importadas deste aparelho.</small></span><ArrowRight /></button>}

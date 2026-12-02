@@ -1,4 +1,4 @@
-import { demonstration, type Library } from './library'
+import { demonstration, type Library, type TitleMetadata } from './library'
 
 export interface AndroidBridge {
   playDemo(): void
@@ -14,7 +14,10 @@ export interface AndroidBridge {
   play?: (id: number, reference: string) => void
 }
 
-export type LocalAndroidLibrary = Library & { clear: () => Promise<string> }
+export type LocalAndroidLibrary = Library & {
+  clear: () => Promise<string>
+  enrichTitle: (id: string, full: boolean) => Promise<TitleMetadata>
+}
 
 export function androidLocalLibrary(bridge: AndroidBridge): LocalAndroidLibrary {
   let sequence = 0
@@ -72,6 +75,9 @@ export function androidLocalLibrary(bridge: AndroidBridge): LocalAndroidLibrary 
     importPlaylist: () => invoke<string | null>(id => bridge.pickPlaylist?.(id), 300_000),
     importUrl: address => invoke<string>(id => bridge.importUrl?.(id, address), 300_000),
     sync: () => invoke<string>(id => bridge.sync?.(id), 300_000),
+    playbackSettings: () => call('playbackSettings'),
+    setTmdb: secret => call('setTmdb', [secret]),
+    enrichTitle: (id, full) => call('enrichTitle', [id, full]),
     clear: () => call<string>('clear'),
   }
 }

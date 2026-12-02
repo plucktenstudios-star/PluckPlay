@@ -28,7 +28,7 @@ export function Art({ src, eager = false, reference }: { src?: string; eager?: b
   useEffect(() => {
     const enrich = cloudLookup() ?? window.pluck?.enrichTitle
     const target = element.current
-    if (primary || !enrich || !reference || !target || !/^(?:[mfs]:\d+|[a-f0-9]{40})$/.test(reference)) return
+    if (primary || !enrich || !reference || !target || !/^(?:[mfs]:?\d+|[a-f0-9]{40})$/.test(reference)) return
     let active = true
     const request = async () => {
       try {

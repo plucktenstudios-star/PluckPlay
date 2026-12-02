@@ -40,13 +40,16 @@ final class LocalLibrary extends SQLiteOpenHelper {
     private static final String LOGO_PROXY = "https://appassets.androidplatform.net/logo?u=";
     private static LocalLibrary instance;
 
+    private final Context appContext;
+
     static synchronized LocalLibrary get(Context context) {
         if (instance == null) instance = new LocalLibrary(context.getApplicationContext());
         return instance;
     }
 
     private LocalLibrary(Context context) {
-        super(context, "library.db", null, 1);
+        super(context, "library.db", null, 2);
+        this.appContext = context.getApplicationContext();
         setWriteAheadLoggingEnabled(true);
     }
 
@@ -66,9 +69,14 @@ final class LocalLibrary extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE favorites (ref TEXT PRIMARY KEY, added INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE progress (media INTEGER PRIMARY KEY, position INTEGER NOT NULL, duration INTEGER NOT NULL," +
             " updated INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE tmdb_cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, full INTEGER NOT NULL DEFAULT 0)");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int from, int to) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
+        if (from < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS tmdb_cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, full INTEGER NOT NULL DEFAULT 0)");
+        }
+    }
 
     // ---------------------------------------------------------------- importação
 
@@ -305,8 +313,75 @@ final class LocalLibrary extends SQLiteOpenHelper {
             case "favorite": return String.valueOf(favorite(args.getString(0)));
             case "summary": return summary();
             case "clear": clear(); return JSONObject.quote("Biblioteca limpa. Importe uma playlist para começar.");
+            case "playbackSettings": return playbackSettings().toString();
+            case "setTmdb": return setTmdb(args.isNull(0) ? null : args.optString(0, "")).toString();
+            case "enrichTitle": return enrichTitle(args.getString(0), args.optBoolean(1, false)).toString();
             default: throw new IOException("Operação desconhecida.");
         }
+    }
+
+    private String tmdbCredential() {
+        return appContext.getSharedPreferences("tmdb", Context.MODE_PRIVATE).getString("credential", "");
+    }
+
+    private JSONObject playbackSettings() throws JSONException {
+        JSONObject out = new JSONObject();
+        out.put("vlcDirectory", "");
+        out.put("tmdbConfigured", !tmdbCredential().isEmpty());
+        return out;
+    }
+
+    private JSONObject setTmdb(String secret) throws IOException, JSONException {
+        android.content.SharedPreferences prefs = appContext.getSharedPreferences("tmdb", Context.MODE_PRIVATE);
+        if (secret == null || secret.trim().isEmpty()) {
+            prefs.edit().remove("credential").apply();
+        } else {
+            String validated = TmdbClient.validate(secret);
+            prefs.edit().putString("credential", validated).apply();
+        }
+        return playbackSettings();
+    }
+
+    private JSONObject enrichTitle(String ref, boolean full) throws IOException, JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        String title;
+        boolean isSeries = ref.startsWith("s");
+        if (isSeries) {
+            long show = number(ref, 's');
+            Cursor cursor = db.rawQuery("SELECT title FROM shows WHERE id=?", new String[]{String.valueOf(show)});
+            try {
+                if (!cursor.moveToFirst()) return new JSONObject();
+                title = cursor.getString(0);
+            } finally { cursor.close(); }
+        } else {
+            long id = number(ref, 'm');
+            Cursor cursor = db.rawQuery("SELECT title, kind FROM media WHERE id=?", new String[]{String.valueOf(id)});
+            try {
+                if (!cursor.moveToFirst() || cursor.getInt(1) == LIVE) return new JSONObject();
+                title = cursor.getString(0);
+                isSeries = cursor.getInt(1) == EPISODE;
+            } finally { cursor.close(); }
+        }
+        String cacheKey = (isSeries ? "s:" : "m:") + fold(title);
+        Cursor cached = db.rawQuery("SELECT payload, full FROM tmdb_cache WHERE cache_key=?", new String[]{cacheKey});
+        try {
+            if (cached.moveToFirst() && (!full || cached.getInt(1) == 1)) {
+                return new JSONObject(cached.getString(0));
+            }
+        } finally { cached.close(); }
+        String credential = tmdbCredential();
+        if (credential.isEmpty()) return new JSONObject();
+        JSONObject data = TmdbClient.fetch(title, isSeries, full, credential);
+        boolean hasFull = data.optBoolean("_full", false);
+        data.remove("_full");
+        if (data.length() > 0) {
+            ContentValues values = new ContentValues();
+            values.put("cache_key", cacheKey);
+            values.put("payload", data.toString());
+            values.put("full", hasFull ? 1 : 0);
+            getWritableDatabase().insertWithOnConflict("tmdb_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+        return data;
     }
 
     private static String art(String logo) {
@@ -339,7 +414,24 @@ final class LocalLibrary extends SQLiteOpenHelper {
         item.put("genres", genres);
         if (group != null && !group.isEmpty()) item.put("group", group);
         item.put("favorite", isFavorite(db, ref));
+        if (kind != LIVE) applyTmdbCache(db, item, title, kind == EPISODE);
         return item;
+    }
+
+    private void applyTmdbCache(SQLiteDatabase db, JSONObject item, String title, boolean isSeries) throws JSONException {
+        Cursor cursor = db.rawQuery("SELECT payload FROM tmdb_cache WHERE cache_key=?",
+            new String[]{(isSeries ? "s:" : "m:") + fold(title)});
+        try {
+            if (!cursor.moveToFirst()) return;
+            JSONObject cached = new JSONObject(cursor.getString(0));
+            for (String field : new String[]{"poster", "backdrop", "overview", "year", "runtime", "certification"}) {
+                String value = cached.optString(field, "");
+                if (!value.isEmpty() && (!item.has(field) || item.optString(field).isEmpty())) item.put(field, value);
+            }
+            if (cached.has("rating") && !item.has("rating")) item.put("rating", cached.getDouble("rating"));
+            if (cached.has("genres")) item.put("genres", cached.getJSONArray("genres"));
+        } catch (JSONException ignored) { /* Cache corrompido é ignorado. */ }
+        finally { cursor.close(); }
     }
 
     /** Lê linhas "ref, title, kind, logo, grp" de um cursor e monta os cards. */
