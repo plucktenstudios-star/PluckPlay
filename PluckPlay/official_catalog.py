@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.request import Request, build_opener
 
 import catalog
 import media_details
@@ -80,7 +81,7 @@ def encode(items, details):
     return data
 
 
-def decode(data):
+def decode(data, playback_allowed=None):
     if len(data) > MAX_COMPRESSED:
         raise ValueError('O catálogo oficial ultrapassou o tamanho permitido.')
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
@@ -103,7 +104,7 @@ def decode(data):
         if not isinstance(item, dict) or item.get('kind') not in catalog.KINDS:
             raise ValueError('O catálogo oficial contém um item inválido.')
         url = public_address(item.get('url'))
-        if not url or url in urls:
+        if not url or url in urls or (playback_allowed and not playback_allowed(url)):
             raise ValueError('O catálogo oficial contém um endereço inválido ou duplicado.')
         urls.add(url)
         kind = item['kind']
@@ -190,7 +191,7 @@ def apply(db, rows, revision, etag='', *, bundled=False):
     return count
 
 
-def sync(db, seed=None, origin=SOURCE, *, bundled=None):
+def sync(db, seed=None, origin=SOURCE, *, bundled=None, playback_allowed=None, headers=None, local_first=False):
     if bundled and bundled.is_file():
         return sync_bundled(db, bundled)
     with closing(catalog.connect(db)) as connection:
@@ -201,14 +202,19 @@ def sync(db, seed=None, origin=SOURCE, *, bundled=None):
         try:
             with seed.open('rb') as stream:
                 data = stream.read(MAX_COMPRESSED + 1)
-            rows = decode(data)
+            rows = decode(data, playback_allowed)
             revision = hashlib.sha256(data).hexdigest()
             apply(db, rows, revision)
             seeded = len(rows)
+            if local_first and seeded:
+                return seeded
         except (OSError, ValueError):
             revision = ''
     try:
-        with catalog.web_open(origin, timeout=12, headers={'If-None-Match': etag} if etag else None) as stream:
+        request_headers = {**(headers or {}), **({'If-None-Match': etag} if etag else {})}
+        remote = (build_opener(tmdb.NoRedirects()).open(Request(origin, headers=request_headers), timeout=30)
+                  if headers else catalog.web_open(origin, timeout=12, headers=request_headers))
+        with remote as stream:
             data = stream.read(MAX_COMPRESSED + 1)
             remote_etag = stream.headers.get('ETag', '')[:300]
     except HTTPError as error:
@@ -225,7 +231,7 @@ def sync(db, seed=None, origin=SOURCE, *, bundled=None):
             with closing(catalog.connect(db)) as connection:
                 catalog.set_preference(connection, 'official_etag', remote_etag)
         return seeded
-    rows = decode(data)
+    rows = decode(data, playback_allowed)
     apply(db, rows, new_revision, remote_etag)
     return len(rows)
 

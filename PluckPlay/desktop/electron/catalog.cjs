@@ -4,7 +4,7 @@ const { existsSync } = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
 
-function connect(app, window, root, verifyPlayer = false) {
+function connect(app, window, root, verifyPlayer = false, publicConfig = null) {
   const packages = path.resolve(root, '..', '..', '.release-work', 'python-tools')
   const runtime = app.isPackaged
     ? path.join(process.resourcesPath, 'backend', 'PluckPlayBackend.exe')
@@ -12,6 +12,8 @@ function connect(app, window, root, verifyPlayer = false) {
   const startArgs = app.isPackaged ? ['catalog'] : [path.join(root, 'service.py')]
   const playArgs = app.isPackaged ? ['player'] : [path.join(root, 'player_host.py')]
   const env = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' }
+  if (publicConfig) env.PLUCKPLAY_PUBLIC_CONFIG = publicConfig
+  else delete env.PLUCKPLAY_PUBLIC_CONFIG
   if (!app.isPackaged && existsSync(packages)) env.PYTHONPATH = [packages, env.PYTHONPATH].filter(Boolean).join(path.delimiter)
   const proc = spawn(runtime, startArgs, {
     cwd: root, env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
@@ -49,7 +51,7 @@ function connect(app, window, root, verifyPlayer = false) {
     return new Promise((resolve, reject) => {
       if (closed) { reject(new Error('Catálogo indisponível.')); return }
       const number = ++id
-      const timeout = operation === 'importPlaylist' || operation === 'sync' ? 240_000 : 90_000
+      const timeout = ['importPlaylist', 'sync', 'bootstrap'].includes(operation) ? 240_000 : 90_000
       const timer = setTimeout(() => {
         active.delete(number)
         reject(new Error('O catálogo demorou para responder.'))
@@ -79,15 +81,20 @@ function connect(app, window, root, verifyPlayer = false) {
     })
   }
 
-  for (const name of ['home', 'list', 'genres', 'detail', 'episodes', 'favorite', 'sync', 'playbackSettings', 'setTmdb'])
+  for (const name of ['home', 'list', 'genres', 'detail', 'episodes', 'favorite', 'enrichTitle'])
     handler(name, (...args) => call(name, args))
-  handler('showLibrary', () => window.loadFile(path.join(root, 'dist', 'index.html')))
-  handler('showDemo', () => window.loadFile(path.join(root, 'dist', 'index.html'), { query: { demo: '1' } }))
   handler('play', async reference => {
     const action = await call('play', [reference])
     const { vlcDirectory } = await call('playbackSettings')
     return native(action, vlcDirectory)
   })
+  if (publicConfig) {
+    handler('bootstrap', () => call('bootstrap'))
+    return
+  }
+  for (const name of ['sync', 'playbackSettings', 'setTmdb']) handler(name, (...args) => call(name, args))
+  handler('showLibrary', () => window.loadFile(path.join(root, 'dist', 'index.html')))
+  handler('showDemo', () => window.loadFile(path.join(root, 'dist', 'index.html'), { query: { demo: '1' } }))
   handler('chooseVlc', async () => {
     const chosen = await dialog.showOpenDialog(window, {
       title: 'Selecionar vlc.exe', properties: ['openFile'],

@@ -1,22 +1,27 @@
 const { app, BrowserWindow, Menu, nativeImage } = require('electron')
 const fs = require('node:fs/promises')
-const { mkdtempSync } = require('node:fs')
+const { existsSync, mkdtempSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
 const root = path.resolve(__dirname, '..')
 const view = path.join(root, 'dist', 'index.html')
+const profile = path.join(root, 'catalog-publico.json')
+const publicConfig = app.isPackaged && existsSync(profile) ? profile : null
+const pagedProfile = path.join(root, 'catalog-paged.json')
+const pagedConfig = app.isPackaged && existsSync(pagedProfile) ? pagedProfile : null
 const capture = process.argv.find(arg => arg.startsWith('--capture='))?.slice('--capture='.length)
 const useCatalog = (app.isPackaged || process.argv.includes('--catalogo-real')) && !capture
-const verifyUI = useCatalog && process.argv.includes('--verificar-integracao') && process.env.PLUCKPLAY_DESKTOP_DB
-const verifyPortable = app.isPackaged && process.argv.includes('--verificar-portatil') && process.env.PLUCKPLAY_DESKTOP_DB
+const verifyUI = useCatalog && !publicConfig && process.argv.includes('--verificar-integracao') && process.env.PLUCKPLAY_DESKTOP_DB
+const verifyPortable = app.isPackaged && !publicConfig && process.argv.includes('--verificar-portatil') && process.env.PLUCKPLAY_DESKTOP_DB
 const windows = new Set()
 if (capture || verifyUI || verifyPortable) app.setPath('userData', mkdtempSync(path.join(os.tmpdir(), 'pluckplay-visual-')))
+else if (publicConfig || pagedConfig) app.setPath('userData', path.join(app.getPath('appData'), 'PluckPlayPublic'))
 
-function bounded(promise, operation) {
+function bounded(promise, operation, timeout = 12_000) {
   let timer
   return Promise.race([promise, new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(operation + ' excedeu 12 segundos.')), 12_000)
+    timer = setTimeout(() => reject(new Error(`${operation} excedeu ${timeout / 1000} segundos.`)), timeout)
   })]).finally(() => clearTimeout(timer))
 }
 
@@ -31,6 +36,9 @@ function makeWindow(width, height, testing = false) {
       backgroundThrottling: !testing,
       partition: testing ? 'visual-check' : undefined,
       preload: useCatalog ? path.join(__dirname, 'preload.cjs') : undefined,
+      additionalArguments: [...(publicConfig ? ['--pluckplay-publico'] : []),
+        ...(pagedConfig ? ['--pluckplay-paged'] : []),
+        ...(app.isPackaged && !verifyPortable ? ['--pluckplay-updates'] : [])],
       zoomFactor: 1,
     },
   })
@@ -68,7 +76,7 @@ async function screenshot(output, width, height, detail) {
     if (event.level === 'error') errors.push(event.message)
   })
   try {
-    await bounded(window.loadFile(view, detail ? { query: { detail } } : {}), 'Abrir tela')
+    await bounded(window.loadFile(view, detail ? { query: { detail } } : {}), 'Abrir tela', 35_000)
     const devtools = window.webContents.debugger
     devtools.attach('1.3')
     await bounded(devtools.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }), 'Ajustar viewport')
@@ -160,7 +168,7 @@ async function checkPortable(window) {
       await new Promise(resolve => setTimeout(resolve, 35));
     if (!document.querySelector('.empty-home button:last-child')) throw new Error('Entrada da demonstração indisponível.');
   })()`), 'Abrir perfil novo')
-  await bounded(run("window.pluck.play('demo')"), 'Reproduzir no VLC portátil')
+  await bounded(run("window.pluck.play('demo')"), 'Reproduzir no VLC portátil', 48_000)
   const nextPage = new Promise(resolve => window.webContents.once('did-finish-load', resolve))
   void run("document.querySelector('.empty-home button:last-child').click()").catch(() => {})
   await bounded(nextPage, 'Abrir demonstração')
@@ -181,7 +189,9 @@ app.whenReady().then(async () => {
     app.quit()
   } else {
     const window = makeWindow(1280, 800, !!(verifyUI || verifyPortable))
-    if (useCatalog) require('./catalog.cjs').connect(app, window, root, !!verifyPortable)
+    if (pagedConfig) require('./catalog-network.cjs').attachCatalog(window, JSON.parse(await fs.readFile(pagedConfig, 'utf8')))
+    else if (useCatalog) require('./catalog.cjs').connect(app, window, root, !!verifyPortable, publicConfig)
+    if (app.isPackaged && !verifyPortable) require('./updates.cjs').attachUpdates(window, app.getVersion(), Boolean(publicConfig || pagedConfig))
     await window.loadFile(view)
     if (verifyUI) {
       await checkCatalogUI(window)

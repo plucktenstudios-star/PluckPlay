@@ -11,3 +11,11 @@ assinatura.dpapi.json
 Backups/
 Distribuicao/
 .release-work/
+
+*.zip
+*.apk
+*.key
+*.keystore
+*.sha256
+preview-*.png
+PluckPlay/release/

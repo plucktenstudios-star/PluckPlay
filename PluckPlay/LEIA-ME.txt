@@ -1,0 +1,122 @@
+PLUCKPLAY PARA WINDOWS
+
+Como abrir
+
+1. Abra PluckPlay-Setup-x64.exe e siga o instalador. Na edição portátil,
+   extraia a pasta inteira do ZIP e mantenha _internal ao lado de PluckPlay.exe.
+2. Instale o VLC 3 de 64 bits se ele ainda não estiver instalado.
+   Site oficial do VideoLAN https://www.videolan.org/vlc/
+3. Abra PluckPlay pelo menu Iniciar ou pelo executável da edição portátil.
+4. Clique em Ver demonstração para testar o vídeo incluído.
+5. Em Adicionar playlist, escolha um arquivo M3U/M3U8 ou cole a URL da lista.
+   Use Abrir transmissão quando já tiver o endereço de um vídeo ou canal.
+
+Atualizações do programa
+
+Na edição instalada, abra Configurações > Verificar atualizações para
+consultar novas versões. O atualizador verifica a assinatura do instalador
+antes de aplicá-lo. O catálogo e as preferências ficam no perfil do Windows.
+
+Biblioteca
+
+Os filmes são organizados por categoria da lista, gênero e coleção ou estúdio.
+O app usa os campos da playlist e reconhece títulos e franquias comuns.
+Quando não há informação suficiente, o filme fica visível em Todos os gêneros
+e em Todas as coleções.
+
+A busca funciona também sem acentos. Use a estrela na capa para favoritar.
+O Histórico registra as mídias que iniciaram a reprodução. Para mídias que
+permitem avançar, o app salva o ponto assistido e permite continuar depois.
+
+Use Catálogo oficial para ver a biblioteca publicada pelo administrador.
+O app sincroniza essa biblioteca ao abrir e também pelo botão Sincronizar
+catálogo. Use Minhas playlists para ver os arquivos que você mesmo importou.
+Abra a capa de um filme ou série para ver sua ficha e o botão Reproduzir.
+A versão 1.4 abre com uma animação breve. A tela Início reúne o destaque,
+prateleiras e atalhos da biblioteca, com favoritos nos layouts mais largos.
+
+Na edição com M3U integrada, a lista aparece automaticamente em Catálogo
+oficial após o preparo inicial. Suas outras listas continuam em Minhas
+playlists. A edição usa o M3U instalado para atualizar esse catálogo.
+
+Administração do catálogo oficial
+
+No projeto, abra ABRIR-ADMIN.bat. O painel confirma a permissão de escrita
+na conta do GitHub CLI conectada ao repositório do PluckPlay.
+
+1. Escolha o M3U com os endereços públicos de reprodução.
+2. Com a chave do TMDB já configurada, clique em Preparar capas e fichas.
+3. Use Salvar prévia para guardar uma cópia ou Publicar catálogo para enviar.
+
+Os links das capas, as fichas e a playlist oficial são sincronizados no app.
+As miniaturas são baixadas conforme aparecem na tela e ficam salvas para
+as próximas aberturas. Os usuários do catálogo oficial usam os links prontos,
+sem configurar uma chave do TMDB.
+Arquivos locais e endereços com credenciais reconhecidas ficam fora do catálogo
+público. O painel informa a quantidade de itens ignorados.
+
+Capas de filmes e séries com o TMDB
+
+1. Abra Configurações e clique em Capas do TMDB.
+2. Cole a API Key ou o API Read Access Token e clique em Testar e salvar.
+3. Navegue pela biblioteca. O app busca as capas que faltam nos filmes e séries
+   visíveis. Em Filmes, Buscar capas continua disponível para a busca em lote.
+
+A credencial é protegida pelo Windows para o seu perfil. O app consulta
+os títulos e anos quando disponíveis.
+Quando há mais de uma correspondência com mesmo título ou dados insuficientes,
+o filme pode continuar sem pôster. A busca pode ser cancelada, e as capas
+já encontradas ficam no catálogo. Remova a credencial pelas configurações.
+
+Créditos e identificação do TMDB ficam em Configurações > Sobre e créditos.
+O logotipo vem da página oficial https://www.themoviedb.org/about/logos-attribution
+
+Atalhos
+
+Ctrl+F busca na biblioteca. Ctrl+O abre uma playlist local.
+No player, Espaço alterna entre reproduzir e pausar. As setas avançam e voltam
+10 segundos quando a mídia permite. F11 alterna tela cheia e Esc volta.
+Ao navegar com Tab, Enter abre a capa em foco e F alterna seu favorito.
+
+Dados e solução de problemas
+
+O catálogo usa o banco do protótipo em %LOCALAPPDATA%\PluckPlay\catalog.db.
+Se o player não encontrar o VLC, selecione vlc.exe em Configurações.
+O registro de erros fica em %LOCALAPPDATA%\PluckPlay\PluckPlay.log.
+
+Código-fonte
+
+Para executar o código diretamente, instale o Python de 64 bits e rode
+py -3 -m pip install -r requirements.txt. Em seguida, abra ABRIR.bat.
+Demo.m3u usa o arquivo demo.mp4 da pasta do projeto para testar a importação.
+
+Para gerar o executável, instale PyInstaller 6.22.3 no mesmo Python. Execute
+o comando abaixo dentro da pasta do código-fonte no Windows.
+py -3 -m PyInstaller --onedir --windowed --name PluckPlay --icon assets\pluckplay.ico --add-data "assets;assets" --add-data "demo.mp4;." pluckplay.py
+
+O gerador de instalador aceita --catalog-seed para uma prévia autorizada e
+--initial-artwork para uma pasta com as miniaturas já salvas pelo app.
+Com as duas opções, inclui até 30 imagens correspondentes ao catálogo.
+
+Tipografia
+
+A interface usa Source Sans 3 da Adobe, versão 3.052, sob a SIL Open Font
+License 1.1. Os arquivos e a licença estão em assets\fonts\source-sans-3.
+
+Arte gerada com ImageGen
+
+assets\hero-urbano.png
+Panorama cinematográfico de uma cidade chuvosa ao fim da tarde, com luzes
+violetas e azuladas, uma silhueta à direita e espaço escuro à esquerda para
+a interface. Sem texto nem marcas.
+
+assets\hero.png
+Fotografia cinematográfica ultralarga de montanhas e lago alpino ao anoitecer,
+com céu violeta e coral, uma figura pequena em vermelho no terço direito e
+espaço escuro à esquerda para o texto da interface. Sem texto nem marcas.
+
+assets\categorias.png
+Três fotografias cinematográficas justapostas sem bordas. A primeira mostra
+um estádio noturno em bordô, a segunda um cânion âmbar ao pôr do sol e a
+terceira uma rua chuvosa em azul e violeta. Espaço escuro na parte inferior
+esquerda de cada imagem. Sem texto nem marcas.

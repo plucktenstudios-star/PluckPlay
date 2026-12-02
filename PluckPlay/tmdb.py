@@ -20,8 +20,8 @@ CREDENTIAL_PREF = 'tmdb_credential'
 POSTER_PATH = re.compile(r'/[\w-]+\.(?:jpg|jpeg|png|webp)', re.ASCII | re.I)
 TAGS = r'BR|PT-BR|PT|LAT|MULTI|DUB|LEG|HD|FHD|4K|UHD'
 PREFIX = re.compile(r'^(?:(?:\[(?:' + TAGS + r')\]\s*|(?:' + TAGS + r')\s*[|:]\s*))+', re.I)
-QUALITY = r'2160p|1080p|720p|480p|4K|UHD|FHD|HD|HDR10?|DV|DUAL(?:\s+ÁUDIO)?|MULTI|DUBLADO|LEGENDADO|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|REMUX|x26[45]|HEVC|AVC|MKV|MP4|AVI'
-SUFFIX = re.compile(r'(?i)(?:\s*[\[(](?:' + QUALITY + r')[\])]\s*|[\s._|/-]+(?:' + QUALITY + r'))$')
+QUALITY = r'2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\+?)?|DV|DOLBY\s+VISION|HYBRID|DUAL(?:\s+ÁUDIO)?|MULTI|DUBLADO|LEGENDADO|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|REMUX|x26[45]|HEVC|AVC|MKV|MP4|AVI'
+SUFFIX = re.compile(r'(?i)(?:\s*[\[(](' + QUALITY + r'|L|LEG|DUB)[\])]\s*|[\s._|/-]+(' + QUALITY + r'))$')
 YEAR = re.compile(r'(?:\s*[\[(](18\d{2}|19\d{2}|20\d{2})[\])]\s*|[\s._-]+(18\d{2}|19\d{2}|20\d{2}))$')
 
 
@@ -96,13 +96,23 @@ def save_credential(connection, value):
     catalog.set_preference(connection, CREDENTIAL_PREF, base64.b64encode(encrypted).decode('ascii'))
 
 
-def movie_query(raw):
-    title = PREFIX.sub('', raw.strip())
+def split_editions(raw):
+    title = raw.strip()
+    prefix = PREFIX.match(title)
+    tags = re.findall(TAGS, prefix[0], re.I) if prefix else []
+    if prefix:
+        title = title[prefix.end():]
     for _ in range(8):
-        shorter = SUFFIX.sub('', title).rstrip(' ._-|')
-        if shorter == title:
+        match = SUFFIX.search(title)
+        if not match:
             break
-        title = shorter
+        tags.append(match[1] or match[2])
+        title = title[:match.start()].rstrip(' ._-|')
+    return title, tuple(tag.upper() for tag in tags)
+
+
+def movie_query(raw):
+    title, _ = split_editions(raw)
     match = YEAR.search(title)
     year = (match[1] or match[2]) if match else ''
     fallback = ''

@@ -1,17 +1,27 @@
 import '@fontsource-variable/manrope'
 import './styles.css'
-import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, ChevronLeft, ChevronRight, CircleHelp, Link,
-  FolderOpen, Info, MonitorPlay, Play, RefreshCw, Search, Settings, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Link,
+  FolderOpen, Info, MonitorPlay, Play, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Art, CatalogGrid, Meta, Rail, SaveButton } from './components'
-import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title } from './library'
+import { androidLocalLibrary, type AndroidBridge } from './android-library'
+import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
+import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
 const parameters = new URLSearchParams(location.search)
 const connected = parameters.has('demo') ? undefined : window.pluck
-const api = connected ?? demonstration
+const androidDemo = (window as Window & { PluckPlayAndroid?: AndroidBridge; __pluckBack?: () => boolean }).PluckPlayAndroid
+const transport = connected?.catalogRequest ?? (androidDemo?.hasCatalog?.() && androidDemo.catalogRequest
+  ? androidCatalogTransport((id, path) => androidDemo.catalogRequest?.(id, path)) : undefined)
+const online = transport ? cloudLibrary(transport) : undefined
+if (online) setCloudLookup(online.enrichTitle)
+const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
+const api = online ?? androidLocal ?? connected ?? demonstration
+const publicMode = Boolean(online || connected?.publicMode)
+let publicBoot: Promise<void> | undefined
 const labels: Record<Page, string> = {
   home: 'Início', film: 'Filmes', series: 'Séries', live: 'TV ao vivo', mine: 'Minha lista', search: 'Busca', settings: 'Configurações',
 }
@@ -30,7 +40,7 @@ function Featured({ items, open, play, favorite }: {
     <AnimatePresence initial={false}>
       <motion.div className="feature-image" key={item.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         exit={{ opacity: 0 }} transition={{ duration: .32 }}>
-        <Art src={item.backdrop || item.poster} eager />
+        <Art src={item.backdrop || item.poster} reference={item.id} eager />
       </motion.div>
     </AnimatePresence>
     <div className="feature-shade" />
@@ -42,7 +52,7 @@ function Featured({ items, open, play, favorite }: {
         <Meta item={item} />
         {item.overview && <p>{item.overview}</p>}
         <div className="feature-actions">
-          <button className="primary-button" onClick={() => item.kind === 'series' ? open(item.id) : play(item.id)}><Play fill="currentColor" /> Assistir</button>
+          <button className="primary-button" onClick={() => item.kind === 'series' || (item.versionCount ?? 0) > 1 ? open(item.id) : play(item.id)}><Play fill="currentColor" /> Assistir</button>
           <button className="quiet-button" onClick={() => open(item.id)}><Info /> Detalhes</button>
           <SaveButton active={item.favorite} label={false} change={() => favorite(item.id)} />
         </div>
@@ -60,16 +70,31 @@ function Featured({ items, open, play, favorite }: {
 function DetailView({ value, back, open, play, favorite }: {
   value: Detail; back: () => void; open: (id: string) => void; play: (id: string) => void; favorite: (id: string) => void
 }) {
-  const item = value.title
+  const [metadata, setMetadata] = useState<TitleMetadata>({})
+  const [checked, setChecked] = useState(false)
+  const { id, kind, overview, poster, backdrop, rating } = value.title
+  const enrich = online?.enrichTitle ?? connected?.enrichTitle
+  const fetchDetails = Boolean(enrich && kind !== 'live' && (!overview || !poster || !backdrop || !rating))
+  const item = { ...value.title, ...metadata }
+  if (value.seasons.length) item.runtime = value.title.runtime
+  useEffect(() => {
+    if (!fetchDetails || !enrich) return
+    let current = true
+    enrich(id, true).then(data => { if (current) setMetadata(data) })
+      .catch(() => {}).finally(() => { if (current) setChecked(true) })
+    return () => { current = false }
+  }, [enrich, fetchDetails, id])
   const [season, setSeason] = useState(item.resumeSeason ?? value.seasons[0]?.number)
+  const versions = value.versions ?? []
+  const [version, setVersion] = useState(versions.find(entry => entry.resume)?.id ?? versions[0]?.id)
   const [offset, setOffset] = useState(0)
   const [loaded, setLoaded] = useState<{ season: number; offset: number; items: Episode[]; more: boolean }>()
   const [error, setError] = useState(false)
   const selected = value.seasons.find(entry => entry.number === season) ?? value.seasons[0]
   const ready = loaded && loaded.season === selected?.number && loaded.offset === offset ? loaded : undefined
   const episodes = ready?.items ?? (offset === 0 ? selected?.episodes ?? [] : [])
-  const resume = !selected || (selected.number === item.resumeSeason && offset === 0)
-  const playId = (resume ? item.resumeId : undefined) ?? episodes[0]?.id ?? (!selected ? item.id : undefined)
+  const resume = versions.length ? version === item.resumeId : !selected || (selected.number === item.resumeSeason && offset === 0)
+  const playId = version ?? (resume ? item.resumeId : undefined) ?? episodes[0]?.id ?? (!selected ? item.id : undefined)
   useEffect(() => {
     if (!selected) return
     let current = true
@@ -84,15 +109,32 @@ function DetailView({ value, back, open, play, favorite }: {
       <div className="feature-image"><Art src={item.backdrop || item.poster} eager /></div>
       <div className="feature-shade" />
       <div className="details-inner frame">
-        <button className="back-button" onClick={back}><ArrowLeft size={17} /> Voltar</button>
+        <button className="back-button details-back" onClick={back}><ArrowLeft size={17} /> Voltar</button>
         <div className="details-summary">
           <div className="details-poster"><Art src={item.poster || item.backdrop} eager /></div>
           <div className="details-text">
             <div className="feature-label"><span />{item.kind === 'series' ? 'Série' : item.kind === 'live' ? 'Ao vivo' : 'Filme'}</div>
             <h1>{item.title}</h1>
             <Meta item={item} />
-            <p>{item.overview || 'Sinopse indisponível para este título.'}</p>
-            <div className="feature-actions">
+            <p aria-live="polite">{item.overview || (fetchDetails && !checked ? 'Buscando sinopse no TMDB…' : 'Sinopse indisponível para este título.')}</p>
+            {versions.length > 1 && <div className="film-versions" role="group" aria-labelledby="film-versions-title">
+              <h2 id="film-versions-title">Versão para assistir</h2>
+              <div className="film-version-list">
+                {versions.map((entry, index) => {
+                  const label = entry.labels.join(' · ')
+                  const matching = versions.filter(other => other.labels.join(' · ') === label)
+                  const option = matching.length < 2 ? label : matching.filter(other => other.name === entry.name).length === 1
+                    ? entry.name : `${label} · Opção ${index + 1}`
+                  return <button key={entry.id} type="button" title={entry.name} aria-pressed={entry.id === version}
+                    onClick={() => setVersion(entry.id)}>
+                    <span>{option}</span>
+                    {entry.resume && <small>Em andamento</small>}
+                    {entry.id === version && <Check size={15} aria-hidden="true" />}
+                  </button>
+                })}
+              </div>
+            </div>}
+            <div className="feature-actions details-actions">
               <button className="primary-button" disabled={!playId} onClick={() => playId && play(playId)}>
                 <Play fill="currentColor" />{item.progress && resume ? 'Continuar assistindo' : 'Assistir'}
               </button>
@@ -119,7 +161,7 @@ function DetailView({ value, back, open, play, favorite }: {
           {ready?.more && <button className="quiet-button" onClick={() => setOffset(offset + 24)}>Próximos episódios</button>}
         </div>}
       </section>}
-      <Rail name="Relacionados" items={value.related} open={open} />
+      <Rail name="Relacionados" items={value.related} open={open} variant="related" />
     </div>
   </motion.article>
 }
@@ -218,6 +260,7 @@ function App() {
   const [syncStatus, setSyncStatus] = useState('')
   const [showPlaybackSettings, setShowPlaybackSettings] = useState(false)
   const [homeError, setHomeError] = useState(false)
+  const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
   const content = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -231,7 +274,12 @@ function App() {
   useEffect(() => {
     let current = true
     setHomeError(false)
-    api.home().then(data => { if (current) setHome(data) }).catch(() => { if (current) setHomeError(true) })
+    if (!online && connected?.bootstrap) {
+      publicBoot ??= connected.bootstrap().catch(error => { publicBoot = undefined; throw error })
+    }
+    (publicBoot ?? Promise.resolve()).then(() => api.home())
+      .then(data => { if (current) { setHome(data); setPublicReady(true) } })
+      .catch(() => { if (current) setHomeError(true) })
     return () => { current = false }
   }, [revision])
   useEffect(() => {
@@ -251,6 +299,7 @@ function App() {
   }, [toast])
 
   function navigate(target: Page, selectedGenre = '') {
+    if (!publicReady && target !== 'home') return
     detailsToken.current++
     lastFocus.current = null
     setDetail(undefined)
@@ -305,7 +354,7 @@ function App() {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [detail, detailPending, page, demoPlaying, linkOpen])
+  }, [detail, detailPending, page, demoPlaying, linkOpen, publicReady])
 
   async function changeFavorite(id: string) {
     try {
@@ -316,9 +365,31 @@ function App() {
     } catch { notify('Não foi possível atualizar sua lista.') }
   }
 
+  useEffect(() => {
+    if (!androidLocal) return
+    const onResume = () => { if (!busy) setRevision(value => value + 1) }
+    window.addEventListener('pluckplay:resume', onResume)
+    return () => window.removeEventListener('pluckplay:resume', onResume)
+  }, [busy])
+
+  useEffect(() => {
+    const win = window as Window & { __pluckBack?: () => boolean }
+    win.__pluckBack = () => {
+      if (demoPlaying) { setDemoPlaying(false); return true }
+      if (linkOpen) { setLinkOpen(false); return true }
+      if (detail || detailPending) { back(); return true }
+      if (page !== 'home') { navigate('home'); return true }
+      return false
+    }
+    return () => { delete win.__pluckBack }
+  }, [detail, detailPending, page, demoPlaying, linkOpen, publicReady])
+
   function play(id: string) {
-    if (!connected) { setDemoPlaying(true); return }
-    api.play(id).catch(() => notify('Não foi possível abrir o player nativo.'))
+    if (id === 'demo' && androidDemo) { androidDemo.playDemo(); return }
+    if (online) { notify('A reprodução do catálogo oficial ainda está em preparação.'); return }
+    if (androidDemo && !androidLocal) { androidDemo.playDemo(); return }
+    if (!connected && !androidLocal) { setDemoPlaying(true); return }
+    api.play(id).catch(error => notify(error instanceof Error && error.message ? error.message : 'Não foi possível abrir o player nativo.'))
   }
 
   async function perform(action: () => Promise<string | null | void>, report = notify, failure = 'Não foi possível concluir a operação.') {
@@ -327,14 +398,14 @@ function App() {
     try {
       const message = await action()
       if (message) { report(message); setRevision(value => value + 1) }
-    } catch { report(failure) }
+    } catch (error) { report(error instanceof Error && error.message ? error.message : failure) }
     finally { setBusy(false) }
   }
 
   async function syncCatalog() {
     if (busy) return
     setSyncing(true)
-    setSyncStatus('Verificando o catálogo oficial…')
+    setSyncStatus(androidLocal ? 'Atualizando playlists por link…' : 'Verificando o catálogo oficial…')
     await perform(api.sync, setSyncStatus, 'Não foi possível sincronizar o catálogo. Tente novamente.')
     setSyncing(false)
   }
@@ -346,12 +417,16 @@ function App() {
           <span className="brand-mark"><Play fill="currentColor" size={17} strokeWidth={1.6} /></span>Pluck<span>Play</span>
         </button>
         <nav className="tabs" aria-label="Navegação">
-          {tabs.map(target => <button key={target} onClick={() => navigate(target)} aria-current={!detail && target === page ? 'page' : undefined}>{labels[target]}</button>)}
+          {tabs.map(target => <button key={target} disabled={!publicReady && target !== 'home'} onClick={() => navigate(target)} aria-current={!detail && target === page ? 'page' : undefined}>{labels[target]}</button>)}
         </nav>
         <div className="top-actions">
-          <button className="top-action search-action" onClick={() => navigate('search')} aria-label="Busca universal (Ctrl+K)"><Search size={20} /><span>Buscar</span><kbd>Ctrl K</kbd></button>
-          <button className="top-action" onClick={() => navigate('mine')} aria-label="Minha lista" aria-current={page === 'mine' ? 'page' : undefined}><Bookmark size={20} /></button>
-          <button className="top-action" onClick={() => navigate('settings')} aria-label="Configurações" aria-current={page === 'settings' ? 'page' : undefined}><Settings size={20} /></button>
+          <button className="top-action search-action" disabled={!publicReady} onClick={() => navigate('search')} aria-label="Busca universal (Ctrl+K)"><Search size={20} /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+          <button className="top-action" disabled={!publicReady} onClick={() => navigate('mine')} aria-label="Minha lista" aria-current={page === 'mine' ? 'page' : undefined}><Bookmark size={20} /></button>
+          {(androidDemo?.checkUpdates || connected?.checkUpdates) && <button className="top-action" onClick={() => {
+            if (androidDemo?.checkUpdates) androidDemo.checkUpdates()
+            else void connected?.checkUpdates?.().catch(() => notify('Não foi possível consultar as versões agora.'))
+          }} aria-label="Verificar atualizações" title="Verificar atualizações"><RefreshCw size={19} /></button>}
+          {!publicMode && (!androidDemo || androidLocal) && <button className="top-action" onClick={() => navigate('settings')} aria-label="Configurações" aria-current={page === 'settings' ? 'page' : undefined}><Settings size={20} /></button>}
         </div>
       </div>
     </header>
@@ -364,10 +439,12 @@ function App() {
             {home.features.length ? <Featured items={home.features} open={open} play={play} favorite={changeFavorite} />
               : <section className="empty-home frame page-start">
                 <h1>Sua biblioteca</h1>
-                <div className="feature-actions">
+                {!publicMode && <div className="feature-actions">
                   <button className="primary-button" onClick={() => perform(api.importPlaylist)}><FolderOpen /> Importar uma playlist</button>
-                  {connected && <button className="quiet-button" onClick={() => connected.showDemo()}><Play /> Explorar demonstração</button>}
-                </div>
+                  {androidLocal && <button className="quiet-button" onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /> Importar por link</button>}
+                  {connected ? <button className="quiet-button" onClick={() => connected.showDemo()}><Play /> Explorar demonstração</button>
+                    : androidDemo && <button className="quiet-button" onClick={() => play('demo')}><Play /> Testar reprodução</button>}
+                </div>}
               </section>}
             <div className="home-rails">
               <Rail name="Continue assistindo" items={home.watching} wide open={open} />
@@ -386,14 +463,15 @@ function App() {
           <div className="settings-group">
             <button disabled={busy} onClick={() => perform(api.importPlaylist)}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
-            <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>Sincronizar catálogo oficial</strong><small>Atualize a biblioteca integrada.</small></span></button>
+            <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Atualizar playlists por link' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
-            <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
+            {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
               onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
               <MonitorPlay /><span><strong>Player e capas</strong><small>Gerencie o VLC e a conexão com o TMDB.</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
-            </button>
+            </button>}
             {showPlaybackSettings && <PlaybackPreferences />}
             <button onClick={() => play('demo')}><CircleHelp /><span><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span><ArrowRight /></button>
+            {androidLocal && <button disabled={busy} onClick={() => perform(androidLocal.clear)}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists importadas deste aparelho.</small></span><ArrowRight /></button>}
             {window.pluck && <button onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
               {connected ? <Play /> : <ArrowLeft />}<span><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong></span>
             </button>}

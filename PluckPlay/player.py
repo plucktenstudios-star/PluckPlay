@@ -13,6 +13,13 @@ class PlaybackError(Exception):
     pass
 
 
+class TrackDescription(ct.Structure):
+    pass
+
+
+TrackDescription._fields_ = [('id', ct.c_int), ('name', ct.c_char_p), ('next', ct.POINTER(TrackDescription))]
+
+
 def locate_vlc(configured=''):
     directories = [Path(configured)] if configured else []
     directories.append(Path(sys.executable).resolve().parent / 'VLC')
@@ -75,6 +82,11 @@ class LibVlc:
             'media_player_is_seekable': (number, pointer), 'media_player_can_pause': (number, pointer),
             'video_set_key_input': (None, pointer, ct.c_uint), 'video_set_mouse_input': (None, pointer, ct.c_uint),
             'audio_set_volume': (number, pointer, number),
+            'audio_get_track_description': (ct.POINTER(TrackDescription), pointer),
+            'video_get_spu_description': (ct.POINTER(TrackDescription), pointer),
+            'track_description_list_release': (None, ct.POINTER(TrackDescription)),
+            'audio_get_track': (number, pointer), 'audio_set_track': (number, pointer, number),
+            'video_get_spu': (number, pointer), 'video_set_spu': (number, pointer, number),
         }
         version = self.fn('get_version')
         version.restype = string
@@ -120,6 +132,20 @@ class LibVlc:
         self.fn('media_player_stop')(player)
         self.fn('media_player_release')(player)
 
+    def tracks(self, player, category):
+        action = 'audio_get_track' if category == 'audio' else 'video_get_spu'
+        entries = self.fn(action + '_description')(player)
+        cursor, result = entries, []
+        try:
+            while cursor and len(result) < 100:
+                track = cursor.contents
+                result.append((track.id, (track.name or b'').decode('utf-8', 'replace')))
+                cursor = track.next
+        finally:
+            if entries:
+                self.fn('track_description_list_release')(entries)
+        return self.fn(action)(player), tuple(result)
+
     def close(self):
         self.fn('release')(self.instance)
         self.dll_dir.close()
@@ -130,6 +156,7 @@ class Playback:
         self.commands = queue.Queue()
         self.events = events
         self.volume = volume
+        self.tracks = {}
         self.thread = threading.Thread(target=self.run, name='PluckPlay VLC', daemon=True)
         self.thread.start()
 
@@ -139,7 +166,7 @@ class Playback:
     def run(self):
         engine = player = current_directory = None
         token = 0
-        deadline = last_poll = 0.0
+        deadline = last_poll = last_tracks = 0.0
         volume_pending = False
         resume = 0
         try:
@@ -156,6 +183,7 @@ class Playback:
                         return
                     if command == 'play':
                         token, directory, item, handle, resume = args
+                        self.tracks, last_tracks = {}, 0.0
                         if engine and current_directory != directory:
                             engine.close()
                             engine = None
@@ -175,6 +203,10 @@ class Playback:
                         fn('media_player_set_pause')(player, fn('media_player_get_state')(player) != 4)
                     if command == 'seek' and fn('media_player_is_seekable')(player):
                         fn('media_player_set_time')(player, args[0])
+                    if command == 'track' and args[0] in ('audio', 'subtitle'):
+                        action = 'audio_set_track' if args[0] == 'audio' else 'video_set_spu'
+                        fn(action)(player, args[1])
+                        last_tracks = 0.0
                     now = time.monotonic()
                     if now - last_poll < 0.2:
                         continue
@@ -185,6 +217,9 @@ class Playback:
                     seekable = bool(fn('media_player_is_seekable')(player)) and duration > 0
                     if state in (3, 4):
                         deadline = 0
+                        if now - last_tracks >= 2:
+                            self.tracks = {category: engine.tracks(player, category) for category in ('audio', 'subtitle')}
+                            last_tracks = now
                         if volume_pending:
                             volume_pending = fn('audio_set_volume')(player, self.volume) != 0
                         if resume and seekable:

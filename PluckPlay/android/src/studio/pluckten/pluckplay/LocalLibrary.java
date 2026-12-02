@@ -1,0 +1,654 @@
+package studio.pluckten.pluckplay;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteStatement;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UnsupportedEncodingException;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Biblioteca local do aparelho: playlists M3U importadas pelo usuário, favoritos e progresso. */
+final class LocalLibrary extends SQLiteOpenHelper {
+    static final int FILM = 1, EPISODE = 2, LIVE = 3;
+    private static final Pattern EPISODE_TAG = Pattern.compile("(?i)\\b[ST](\\d{1,3})[\\s._-]*EP?(\\d{1,4})\\b");
+    private static final Pattern ATTRIBUTE = Pattern.compile("([A-Za-z0-9_-]+)=\"([^\"]*)\"");
+    private static final Pattern FILM_CATEGORY = Pattern.compile("\\b(?:filmes?|movies?|cinema|vod)\\b");
+    private static final Pattern LIVE_CATEGORY = Pattern.compile("\\b(?:tv ao vivo|ao vivo|canais|canal|esportes?|sports|iptv|live|24h)\\b");
+    private static final Pattern SERIES_CATEGORY = Pattern.compile("\\b(?:series?|tv shows|novelas?|animes?|desenhos?)\\b");
+    private static final String[] FILM_SUFFIXES = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".wmv", ".flv", ".webm", ".mpg", ".mpeg"};
+    private static final String LOGO_PROXY = "https://appassets.androidplatform.net/logo?u=";
+    private static LocalLibrary instance;
+
+    static synchronized LocalLibrary get(Context context) {
+        if (instance == null) instance = new LocalLibrary(context.getApplicationContext());
+        return instance;
+    }
+
+    private LocalLibrary(Context context) {
+        super(context, "library.db", null, 1);
+        setWriteAheadLoggingEnabled(true);
+    }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL UNIQUE," +
+            " remote INTEGER NOT NULL, added INTEGER NOT NULL, gen INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE shows (id INTEGER PRIMARY KEY, playlist INTEGER NOT NULL, title TEXT NOT NULL, norm TEXT NOT NULL," +
+            " grp TEXT NOT NULL, logo TEXT NOT NULL, gen INTEGER NOT NULL, UNIQUE(playlist, norm, grp))");
+        db.execSQL("CREATE TABLE media (id INTEGER PRIMARY KEY, playlist INTEGER NOT NULL, title TEXT NOT NULL, norm TEXT NOT NULL," +
+            " grp TEXT NOT NULL, kind INTEGER NOT NULL, show INTEGER NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL," +
+            " url TEXT NOT NULL, logo TEXT NOT NULL, agent TEXT NOT NULL, referrer TEXT NOT NULL, gen INTEGER NOT NULL," +
+            " UNIQUE(playlist, url))");
+        db.execSQL("CREATE INDEX media_kind ON media(kind, id)");
+        db.execSQL("CREATE INDEX media_group ON media(kind, grp, id)");
+        db.execSQL("CREATE INDEX media_show ON media(show, season, episode, id)");
+        db.execSQL("CREATE INDEX shows_group ON shows(grp, id)");
+        db.execSQL("CREATE TABLE favorites (ref TEXT PRIMARY KEY, added INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE progress (media INTEGER PRIMARY KEY, position INTEGER NOT NULL, duration INTEGER NOT NULL," +
+            " updated INTEGER NOT NULL)");
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase db, int from, int to) { }
+
+    // ---------------------------------------------------------------- importação
+
+    interface Progress { void update(int count); }
+
+    static final class Imported {
+        int films, episodes, live;
+        String message() {
+            if (films + episodes + live == 0) return "A playlist não tem links de vídeo HTTP ou HTTPS.";
+            return String.format(new Locale("pt", "BR"), "Playlist importada: %,d filmes, %,d episódios e %,d canais.", films, episodes, live);
+        }
+    }
+
+    Imported importUrl(String address, Progress progress) throws IOException {
+        URI parsed;
+        try { parsed = URI.create(address.trim()); } catch (IllegalArgumentException invalid) { throw new IOException("Endereço inválido."); }
+        String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https") || parsed.getHost() == null)
+            throw new IOException("Use um endereço HTTP ou HTTPS.");
+        HttpURLConnection connection = open(parsed.toString());
+        try (InputStream body = connection.getInputStream()) {
+            String path = parsed.getPath() == null ? "" : parsed.getPath();
+            String name = path.substring(path.lastIndexOf('/') + 1);
+            return importStream(body, parsed.toString(), true, name.isEmpty() ? parsed.getHost() : name, progress);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    /** Abre um link seguindo redirecionamentos entre http e https, como o VLC faz. */
+    static HttpURLConnection open(String address) throws IOException {
+        String current = address;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection connection = (HttpURLConnection) new URL(current).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(60000);
+            connection.setRequestProperty("User-Agent", "PluckPlay-Android");
+            int code = connection.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String next = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (next == null) throw new IOException("Redirecionamento inválido.");
+                current = new URL(new URL(current), next).toString();
+                if (!current.startsWith("http://") && !current.startsWith("https://")) throw new IOException("Redirecionamento inválido.");
+                continue;
+            }
+            if (code != 200) {
+                connection.disconnect();
+                throw new IOException("O servidor respondeu " + code + ".");
+            }
+            return connection;
+        }
+        throw new IOException("Muitos redirecionamentos.");
+    }
+
+    Imported importStream(InputStream stream, String source, boolean remote, String name, Progress progress) throws IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        Imported result = new Imported();
+        long playlist;
+        int generation;
+        Cursor existing = db.rawQuery("SELECT id, gen FROM playlists WHERE source=?", new String[]{source});
+        try {
+            if (existing.moveToFirst()) { playlist = existing.getLong(0); generation = existing.getInt(1) + 1; }
+            else {
+                ContentValues values = new ContentValues();
+                values.put("name", name);
+                values.put("source", source);
+                values.put("remote", remote ? 1 : 0);
+                values.put("added", System.currentTimeMillis());
+                playlist = db.insertOrThrow("playlists", null, values);
+                generation = 1;
+            }
+        } finally { existing.close(); }
+
+        SQLiteStatement insertMedia = db.compileStatement("INSERT OR IGNORE INTO media (playlist,title,norm,grp,kind,show,season,episode,url,logo,agent,referrer,gen)" +
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        SQLiteStatement updateMedia = db.compileStatement("UPDATE media SET title=?,norm=?,grp=?,kind=?,show=?,season=?,episode=?,logo=?,agent=?,referrer=?,gen=?" +
+            " WHERE playlist=? AND url=?");
+        SQLiteStatement insertShow = db.compileStatement("INSERT OR IGNORE INTO shows (playlist,title,norm,grp,logo,gen) VALUES (?,?,?,?,?,?)");
+        SQLiteStatement findShow = db.compileStatement("SELECT id FROM shows WHERE playlist=? AND norm=? AND grp=?");
+        SQLiteStatement touchShow = db.compileStatement("UPDATE shows SET gen=?, logo=CASE WHEN logo='' THEN ? ELSE logo END WHERE id=?");
+        Map<String, Long> shows = new HashMap<>();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8), 1 << 16);
+        String title = null, group = "", logo = "", agent = "", referrer = "";
+        int count = 0;
+        db.beginTransaction();
+        try {
+            for (String line; (line = reader.readLine()) != null;) {
+                line = line.trim();
+                if (count == 0 && !line.isEmpty() && line.charAt(0) == '\uFEFF') line = line.substring(1).trim();
+                if (line.isEmpty()) continue;
+                if (line.regionMatches(true, 0, "#EXTINF:", 0, 8)) {
+                    int comma = topLevelComma(line);
+                    String attributes = comma < 0 ? line : line.substring(0, comma);
+                    title = comma < 0 ? "" : line.substring(comma + 1).trim();
+                    group = ""; logo = ""; agent = ""; referrer = "";
+                    Matcher match = ATTRIBUTE.matcher(attributes);
+                    while (match.find()) {
+                        String key = match.group(1).toLowerCase(Locale.ROOT);
+                        if (key.equals("group-title")) group = match.group(2).trim();
+                        else if (key.equals("tvg-logo")) logo = match.group(2).trim();
+                        else if (key.equals("tvg-name") && title.isEmpty()) title = match.group(2).trim();
+                    }
+                } else if (line.regionMatches(true, 0, "#EXTGRP:", 0, 8)) {
+                    if (group.isEmpty()) group = line.substring(8).trim();
+                } else if (line.regionMatches(true, 0, "#EXTVLCOPT:", 0, 11)) {
+                    String option = line.substring(11);
+                    int equals = option.indexOf('=');
+                    if (equals > 0) {
+                        String key = option.substring(0, equals).trim().toLowerCase(Locale.ROOT);
+                        if (key.equals("http-user-agent")) agent = option.substring(equals + 1).trim();
+                        else if (key.equals("http-referrer") || key.equals("http-referer")) referrer = option.substring(equals + 1).trim();
+                    }
+                } else if (line.charAt(0) != '#') {
+                    String url = line;
+                    String lower = url.toLowerCase(Locale.ROOT);
+                    if ((lower.startsWith("http://") || lower.startsWith("https://")) && url.length() < 4096) {
+                        String label = title == null || title.isEmpty() ? url.substring(url.lastIndexOf('/') + 1) : title;
+                        int kind = classify(label, group, lower);
+                        long show = 0;
+                        int season = 0, episode = 0;
+                        if (kind == EPISODE) {
+                            Matcher tag = EPISODE_TAG.matcher(label);
+                            String showTitle = label;
+                            if (tag.find()) {
+                                season = Integer.parseInt(tag.group(1));
+                                episode = Integer.parseInt(tag.group(2));
+                                showTitle = trimSeparators(label.substring(0, tag.start()));
+                                if (showTitle.isEmpty()) showTitle = label;
+                            } else season = 1;
+                            String showNorm = fold(showTitle);
+                            String key = showNorm + '\u001f' + group;
+                            Long known = shows.get(key);
+                            if (known == null) {
+                                insertShow.bindLong(1, playlist); insertShow.bindString(2, showTitle); insertShow.bindString(3, showNorm);
+                                insertShow.bindString(4, group); insertShow.bindString(5, logo); insertShow.bindLong(6, generation);
+                                insertShow.executeInsert();
+                                findShow.bindLong(1, playlist); findShow.bindString(2, showNorm); findShow.bindString(3, group);
+                                known = findShow.simpleQueryForLong();
+                                touchShow.bindLong(1, generation); touchShow.bindString(2, logo); touchShow.bindLong(3, known);
+                                touchShow.executeUpdateDelete();
+                                shows.put(key, known);
+                            }
+                            show = known;
+                            result.episodes++;
+                        } else if (kind == FILM) result.films++;
+                        else result.live++;
+                        String norm = fold(label);
+                        updateMedia.bindString(1, label); updateMedia.bindString(2, norm); updateMedia.bindString(3, group);
+                        updateMedia.bindLong(4, kind); updateMedia.bindLong(5, show); updateMedia.bindLong(6, season);
+                        updateMedia.bindLong(7, episode); updateMedia.bindString(8, logo); updateMedia.bindString(9, agent);
+                        updateMedia.bindString(10, referrer); updateMedia.bindLong(11, generation); updateMedia.bindLong(12, playlist);
+                        updateMedia.bindString(13, url);
+                        if (updateMedia.executeUpdateDelete() == 0) {
+                            insertMedia.bindLong(1, playlist); insertMedia.bindString(2, label); insertMedia.bindString(3, norm);
+                            insertMedia.bindString(4, group); insertMedia.bindLong(5, kind); insertMedia.bindLong(6, show);
+                            insertMedia.bindLong(7, season); insertMedia.bindLong(8, episode); insertMedia.bindString(9, url);
+                            insertMedia.bindString(10, logo); insertMedia.bindString(11, agent); insertMedia.bindString(12, referrer);
+                            insertMedia.bindLong(13, generation);
+                            insertMedia.executeInsert();
+                        }
+                        count++;
+                        if (count % 2000 == 0) {
+                            db.setTransactionSuccessful();
+                            db.endTransaction();
+                            if (progress != null) progress.update(count);
+                            db.beginTransaction();
+                        }
+                    }
+                    title = null; group = ""; logo = ""; agent = ""; referrer = "";
+                }
+            }
+            String[] stale = {String.valueOf(playlist), String.valueOf(generation)};
+            db.execSQL("DELETE FROM media WHERE playlist=? AND gen<>?", stale);
+            db.execSQL("DELETE FROM shows WHERE playlist=? AND gen<>?", stale);
+            ContentValues done = new ContentValues();
+            done.put("gen", generation);
+            done.put("name", name);
+            db.update("playlists", done, "id=?", new String[]{String.valueOf(playlist)});
+            if (count == 0) db.delete("playlists", "id=?", new String[]{String.valueOf(playlist)});
+            db.execSQL("DELETE FROM progress WHERE media NOT IN (SELECT id FROM media)");
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+            insertMedia.close(); updateMedia.close(); insertShow.close(); findShow.close(); touchShow.close();
+        }
+        return result;
+    }
+
+    private static int topLevelComma(String line) {
+        boolean quoted = false;
+        for (int i = 8; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') quoted = !quoted;
+            else if (c == ',' && !quoted) return i;
+        }
+        return -1;
+    }
+
+    private static String trimSeparators(String value) {
+        int end = value.length();
+        while (end > 0 && " -:._|[(".indexOf(value.charAt(end - 1)) >= 0) end--;
+        return value.substring(0, end).trim();
+    }
+
+    static int classify(String name, String group, String lowerUrl) {
+        String category = fold(group);
+        String path = lowerUrl;
+        int query = path.indexOf('?');
+        if (query >= 0) path = path.substring(0, query);
+        if (path.contains("/series/") || EPISODE_TAG.matcher(name).find()) return EPISODE;
+        if (path.contains("/movie/") || FILM_CATEGORY.matcher(category).find()) return FILM;
+        if (path.contains("/live/") || LIVE_CATEGORY.matcher(category).find()) return LIVE;
+        if (SERIES_CATEGORY.matcher(category).find()) return EPISODE;
+        for (String suffix : FILM_SUFFIXES) if (path.endsWith(suffix)) return FILM;
+        return LIVE;
+    }
+
+    static String fold(String text) {
+        String plain = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return plain.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
+    // ---------------------------------------------------------------- consultas para a interface
+
+    String call(String operation, JSONArray args) throws JSONException, IOException {
+        switch (operation) {
+            case "home": return home().toString();
+            case "list": return list(args.getJSONObject(0)).toString();
+            case "genres": return genres(args.isNull(0) ? null : args.optString(0)).toString();
+            case "detail": return detail(args.getString(0)).toString();
+            case "episodes": return episodes(args.getString(0), args.getInt(1), args.getInt(2)).toString();
+            case "favorite": return String.valueOf(favorite(args.getString(0)));
+            case "summary": return summary();
+            case "clear": clear(); return JSONObject.quote("Biblioteca limpa. Importe uma playlist para começar.");
+            default: throw new IOException("Operação desconhecida.");
+        }
+    }
+
+    private static String art(String logo) {
+        if (logo == null || logo.isEmpty()) return null;
+        if (logo.startsWith("https://")) return logo;
+        if (logo.startsWith("http://")) {
+            try { return LOGO_PROXY + URLEncoder.encode(logo, "UTF-8"); }
+            catch (UnsupportedEncodingException impossible) { return null; }
+        }
+        return null;
+    }
+
+    private boolean isFavorite(SQLiteDatabase db, String ref) {
+        Cursor cursor = db.rawQuery("SELECT 1 FROM favorites WHERE ref=?", new String[]{ref});
+        try { return cursor.moveToFirst(); } finally { cursor.close(); }
+    }
+
+    private JSONObject card(SQLiteDatabase db, String ref, String title, int kind, String logo, String group) throws JSONException {
+        JSONObject item = new JSONObject();
+        item.put("id", ref);
+        item.put("title", title);
+        item.put("kind", kind == FILM ? "film" : kind == EPISODE ? "series" : "live");
+        String image = art(logo);
+        if (image != null) {
+            item.put("poster", image);
+            if (kind == LIVE) item.put("backdrop", image);
+        }
+        JSONArray genres = new JSONArray();
+        if (group != null && !group.isEmpty()) genres.put(group);
+        item.put("genres", genres);
+        if (group != null && !group.isEmpty()) item.put("group", group);
+        item.put("favorite", isFavorite(db, ref));
+        return item;
+    }
+
+    /** Lê linhas "ref, title, kind, logo, grp" de um cursor e monta os cards. */
+    private JSONArray cards(SQLiteDatabase db, String sql, String... args) throws JSONException {
+        JSONArray items = new JSONArray();
+        Cursor cursor = db.rawQuery(sql, args);
+        try {
+            while (cursor.moveToNext())
+                items.put(card(db, cursor.getString(0), cursor.getString(1), cursor.getInt(2), cursor.getString(3), cursor.getString(4)));
+        } finally { cursor.close(); }
+        return items;
+    }
+
+    private JSONObject home() throws JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        JSONObject home = new JSONObject();
+        JSONArray films = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 ORDER BY id DESC LIMIT 18");
+        JSONArray series = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows ORDER BY id DESC LIMIT 12");
+        JSONArray features = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 AND logo<>'' ORDER BY id DESC LIMIT 5");
+        if (features.length() == 0) features = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows WHERE logo<>'' ORDER BY id DESC LIMIT 5");
+        if (features.length() == 0 && films.length() > 0) { features = new JSONArray(); features.put(films.get(0)); }
+        if (features.length() == 0 && series.length() > 0) { features = new JSONArray(); features.put(series.get(0)); }
+        if (features.length() == 0) {
+            JSONArray live = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 ORDER BY id LIMIT 1");
+            if (live.length() > 0) features = live;
+        }
+        home.put("features", features);
+        home.put("watching", watching(db));
+        home.put("around", cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE id IN" +
+            " (SELECT id FROM media WHERE kind=1 AND logo<>'' ORDER BY random() LIMIT 12)"));
+        home.put("films", films);
+        home.put("series", series);
+        JSONArray genres = new JSONArray();
+        Cursor cursor = db.rawQuery("SELECT grp FROM media WHERE kind=1 AND grp<>'' GROUP BY grp ORDER BY count(*) DESC LIMIT 16", null);
+        try { while (cursor.moveToNext()) genres.put(cursor.getString(0)); } finally { cursor.close(); }
+        home.put("genres", genres);
+        return home;
+    }
+
+    private JSONArray watching(SQLiteDatabase db) throws JSONException {
+        JSONArray items = new JSONArray();
+        java.util.Set<Long> seenShows = new java.util.HashSet<>();
+        Cursor cursor = db.rawQuery("SELECT m.id, m.title, m.kind, m.logo, m.grp, m.show, m.season, m.episode, p.position, p.duration," +
+            " s.title, s.logo FROM progress p JOIN media m ON m.id=p.media LEFT JOIN shows s ON s.id=m.show" +
+            " WHERE p.duration>0 AND p.position < p.duration*0.95 ORDER BY p.updated DESC LIMIT 30", null);
+        try {
+            while (cursor.moveToNext() && items.length() < 12) {
+                long show = cursor.getLong(5);
+                double fraction = Math.max(0.02, Math.min(1, cursor.getDouble(8) / cursor.getDouble(9)));
+                JSONObject item;
+                if (show > 0) {
+                    if (!seenShows.add(show)) continue;
+                    item = card(db, "s" + show, cursor.isNull(10) ? cursor.getString(1) : cursor.getString(10), EPISODE,
+                        cursor.isNull(11) || cursor.getString(11).isEmpty() ? cursor.getString(3) : cursor.getString(11), cursor.getString(4));
+                    item.put("resumeId", "m" + cursor.getLong(0));
+                    item.put("resumeSeason", cursor.getInt(6));
+                    item.put("resumeLabel", "T" + cursor.getInt(6) + " · E" + cursor.getInt(7));
+                } else {
+                    item = card(db, "m" + cursor.getLong(0), cursor.getString(1), cursor.getInt(2), cursor.getString(3), cursor.getString(4));
+                    long left = Math.max(1, (cursor.getLong(9) - cursor.getLong(8)) / 60000);
+                    item.put("resumeLabel", "Restam " + left + " min");
+                }
+                item.put("progress", fraction);
+                items.put(item);
+            }
+        } finally { cursor.close(); }
+        return items;
+    }
+
+    private JSONObject list(JSONObject query) throws JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        String kind = query.optString("kind", "");
+        String genre = query.optString("genre", "");
+        boolean mine = query.optBoolean("mine");
+        int limit = Math.max(1, Math.min(60, query.optInt("limit", 24)));
+        int offset = Math.max(0, query.optInt("offset", 0));
+        String[] terms = fold(query.optString("term", "")).split(" ");
+        List<String> mediaArgs = new ArrayList<>(), showArgs = new ArrayList<>();
+        StringBuilder mediaWhere = new StringBuilder(), showWhere = new StringBuilder(" WHERE 1=1");
+        if (kind.equals("film")) mediaWhere.append(" WHERE m.kind=1");
+        else if (kind.equals("live")) mediaWhere.append(" WHERE m.kind=3");
+        else mediaWhere.append(" WHERE m.kind IN (1,3)");
+        for (String term : terms) {
+            if (term.isEmpty()) continue;
+            mediaWhere.append(" AND m.norm LIKE ?"); mediaArgs.add("%" + term + "%");
+            showWhere.append(" AND s.norm LIKE ?"); showArgs.add("%" + term + "%");
+        }
+        if (!genre.isEmpty()) {
+            mediaWhere.append(" AND m.grp=?"); mediaArgs.add(genre);
+            showWhere.append(" AND s.grp=?"); showArgs.add(genre);
+        }
+        if (mine) {
+            mediaWhere.append(" AND ('m'||m.id) IN (SELECT ref FROM favorites)");
+            showWhere.append(" AND ('s'||s.id) IN (SELECT ref FROM favorites)");
+        }
+        String media = "SELECT 'm'||m.id AS ref, m.title, m.kind, m.logo, m.grp, m.norm, m.id AS ord FROM media m" + mediaWhere;
+        String shows = "SELECT 's'||s.id AS ref, s.title, 2, s.logo, s.grp, s.norm, s.id AS ord FROM shows s" + showWhere;
+        boolean searching = terms.length > 0 && !terms[0].isEmpty();
+        String order = searching ? " ORDER BY length(norm), norm" : " ORDER BY ord DESC";
+        String sql;
+        List<String> args = new ArrayList<>();
+        if (kind.equals("series")) { sql = shows; args.addAll(showArgs); }
+        else if (kind.isEmpty()) { sql = media + " UNION ALL " + shows; args.addAll(mediaArgs); args.addAll(showArgs); }
+        else { sql = media; args.addAll(mediaArgs); }
+        sql = "SELECT ref, title, kind, logo, grp FROM (" + sql + ")" + order + " LIMIT " + (limit + 1) + " OFFSET " + offset;
+        JSONArray rows = cards(db, sql, args.toArray(new String[0]));
+        JSONArray items = new JSONArray();
+        for (int i = 0; i < Math.min(limit, rows.length()); i++) items.put(rows.get(i));
+        JSONObject result = new JSONObject();
+        result.put("items", items);
+        result.put("more", rows.length() > limit);
+        return result;
+    }
+
+    private JSONArray genres(String kind) {
+        SQLiteDatabase db = getReadableDatabase();
+        String sql = "series".equals(kind) ? "SELECT grp FROM shows WHERE grp<>'' GROUP BY grp ORDER BY grp LIMIT 80"
+            : "SELECT grp FROM media WHERE kind=" + ("live".equals(kind) ? 3 : 1) + " AND grp<>'' GROUP BY grp ORDER BY grp LIMIT 80";
+        JSONArray values = new JSONArray();
+        Cursor cursor = db.rawQuery(sql, null);
+        try { while (cursor.moveToNext()) values.put(cursor.getString(0)); } finally { cursor.close(); }
+        return values;
+    }
+
+    private static long number(String ref, char prefix) throws IOException {
+        if (ref == null || ref.length() < 2 || ref.charAt(0) != prefix) throw new IOException("Título inválido.");
+        try { return Long.parseLong(ref.substring(1)); } catch (NumberFormatException invalid) { throw new IOException("Título inválido."); }
+    }
+
+    private JSONObject detail(String ref) throws JSONException, IOException {
+        SQLiteDatabase db = getReadableDatabase();
+        JSONObject detail = new JSONObject();
+        JSONArray seasons = new JSONArray();
+        JSONObject title;
+        JSONArray related;
+        if (ref.startsWith("s")) {
+            long show = number(ref, 's');
+            Cursor cursor = db.rawQuery("SELECT title, logo, grp FROM shows WHERE id=?", new String[]{String.valueOf(show)});
+            try {
+                if (!cursor.moveToFirst()) throw new IOException("Título indisponível.");
+                title = card(db, ref, cursor.getString(0), EPISODE, cursor.getString(1), cursor.getString(2));
+                related = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows WHERE grp=? AND id<>? ORDER BY id DESC LIMIT 12",
+                    cursor.getString(2), String.valueOf(show));
+            } finally { cursor.close(); }
+            Cursor numbers = db.rawQuery("SELECT season, count(*) FROM media WHERE show=? GROUP BY season ORDER BY season",
+                new String[]{String.valueOf(show)});
+            int total = 0;
+            try {
+                while (numbers.moveToNext()) {
+                    JSONObject season = new JSONObject();
+                    season.put("number", numbers.getInt(0));
+                    season.put("name", numbers.getInt(0) == 0 ? "Extras" : "Temporada " + numbers.getInt(0));
+                    season.put("episodes", new JSONArray());
+                    seasons.put(season);
+                    total++;
+                }
+            } finally { numbers.close(); }
+            title.put("runtime", total == 1 ? "1 temporada" : total + " temporadas");
+            Cursor resume = db.rawQuery("SELECT m.id, m.season, m.episode, p.position, p.duration FROM progress p JOIN media m ON m.id=p.media" +
+                " WHERE m.show=? ORDER BY p.updated DESC LIMIT 1", new String[]{String.valueOf(show)});
+            try {
+                if (resume.moveToFirst() && resume.getLong(4) > 0) {
+                    title.put("resumeId", "m" + resume.getLong(0));
+                    title.put("resumeSeason", resume.getInt(1));
+                    title.put("resumeLabel", "T" + resume.getInt(1) + " · E" + resume.getInt(2));
+                    title.put("progress", Math.max(0.02, Math.min(1, resume.getDouble(3) / resume.getDouble(4))));
+                }
+            } finally { resume.close(); }
+        } else {
+            long id = number(ref, 'm');
+            Cursor cursor = db.rawQuery("SELECT title, kind, logo, grp FROM media WHERE id=?", new String[]{String.valueOf(id)});
+            try {
+                if (!cursor.moveToFirst()) throw new IOException("Título indisponível.");
+                title = card(db, ref, cursor.getString(0), cursor.getInt(1), cursor.getString(2), cursor.getString(3));
+                related = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=? AND grp=? AND id<>? ORDER BY id DESC LIMIT 12",
+                    String.valueOf(cursor.getInt(1)), cursor.getString(3), String.valueOf(id));
+            } finally { cursor.close(); }
+            Cursor resume = db.rawQuery("SELECT position, duration FROM progress WHERE media=?", new String[]{String.valueOf(id)});
+            try {
+                if (resume.moveToFirst() && resume.getLong(1) > 0 && resume.getLong(0) < resume.getLong(1) * 0.95) {
+                    title.put("progress", Math.max(0.02, resume.getDouble(0) / resume.getDouble(1)));
+                    title.put("resumeLabel", "Restam " + Math.max(1, (resume.getLong(1) - resume.getLong(0)) / 60000) + " min");
+                }
+            } finally { resume.close(); }
+        }
+        detail.put("title", title);
+        detail.put("seasons", seasons);
+        detail.put("related", related);
+        return detail;
+    }
+
+    private JSONObject episodes(String ref, int season, int offset) throws JSONException, IOException {
+        SQLiteDatabase db = getReadableDatabase();
+        long show = number(ref, 's');
+        Cursor cursor = db.rawQuery("SELECT m.id, m.title, m.episode, p.position, p.duration FROM media m LEFT JOIN progress p ON p.media=m.id" +
+            " WHERE m.show=? AND m.season=? ORDER BY m.episode, m.id LIMIT 25 OFFSET ?",
+            new String[]{String.valueOf(show), String.valueOf(season), String.valueOf(Math.max(0, offset))});
+        JSONArray items = new JSONArray();
+        try {
+            while (cursor.moveToNext()) {
+                JSONObject episode = new JSONObject();
+                episode.put("id", "m" + cursor.getLong(0));
+                episode.put("title", (cursor.getInt(2) > 0 ? cursor.getInt(2) + ". " : "") + cursor.getString(1));
+                if (!cursor.isNull(4) && cursor.getLong(4) > 0) {
+                    long percent = Math.round(100.0 * cursor.getLong(3) / cursor.getLong(4));
+                    episode.put("subtitle", percent >= 95 ? "Assistido" : "Assistido " + percent + "%");
+                }
+                items.put(episode);
+            }
+        } finally { cursor.close(); }
+        JSONArray page = new JSONArray();
+        for (int i = 0; i < Math.min(24, items.length()); i++) page.put(items.get(i));
+        JSONObject result = new JSONObject();
+        result.put("items", page);
+        result.put("more", items.length() > 24);
+        return result;
+    }
+
+    private boolean favorite(String ref) throws IOException {
+        if (!ref.matches("[ms][0-9]{1,18}")) throw new IOException("Título inválido.");
+        SQLiteDatabase db = getWritableDatabase();
+        if (db.delete("favorites", "ref=?", new String[]{ref}) > 0) return false;
+        ContentValues values = new ContentValues();
+        values.put("ref", ref);
+        values.put("added", System.currentTimeMillis());
+        db.insertWithOnConflict("favorites", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        return true;
+    }
+
+    private String summary() throws JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        JSONObject value = new JSONObject();
+        Cursor cursor = db.rawQuery("SELECT (SELECT count(*) FROM playlists), (SELECT count(*) FROM playlists WHERE remote=1)," +
+            " (SELECT count(*) FROM media)", null);
+        try {
+            cursor.moveToFirst();
+            value.put("playlists", cursor.getInt(0));
+            value.put("remote", cursor.getInt(1));
+            value.put("items", cursor.getInt(2));
+        } finally { cursor.close(); }
+        return value.toString();
+    }
+
+    List<String> remoteSources() {
+        List<String> sources = new ArrayList<>();
+        Cursor cursor = getReadableDatabase().rawQuery("SELECT source FROM playlists WHERE remote=1 ORDER BY id", null);
+        try { while (cursor.moveToNext()) sources.add(cursor.getString(0)); } finally { cursor.close(); }
+        return sources;
+    }
+
+    private void clear() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (String table : new String[]{"media", "shows", "playlists", "favorites", "progress"}) db.delete(table, null, null);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    // ---------------------------------------------------------------- reprodução
+
+    static final class Playable {
+        long id;
+        String title, url, agent, referrer;
+        boolean live;
+        long position;
+    }
+
+    /** Resolve um filme, canal, episódio ou série (retoma o episódio em andamento ou o primeiro). */
+    Playable playable(String ref) throws IOException {
+        SQLiteDatabase db = getReadableDatabase();
+        long id;
+        if (ref.startsWith("s")) {
+            long show = number(ref, 's');
+            Cursor cursor = db.rawQuery("SELECT m.id FROM progress p JOIN media m ON m.id=p.media WHERE m.show=? ORDER BY p.updated DESC LIMIT 1",
+                new String[]{String.valueOf(show)});
+            try {
+                if (cursor.moveToFirst()) id = cursor.getLong(0);
+                else {
+                    Cursor first = db.rawQuery("SELECT id FROM media WHERE show=? ORDER BY season, episode, id LIMIT 1", new String[]{String.valueOf(show)});
+                    try { if (!first.moveToFirst()) throw new IOException("Série sem episódios."); id = first.getLong(0); }
+                    finally { first.close(); }
+                }
+            } finally { cursor.close(); }
+        } else id = number(ref, 'm');
+        Cursor cursor = db.rawQuery("SELECT m.title, m.url, m.agent, m.referrer, m.kind, p.position, p.duration FROM media m" +
+            " LEFT JOIN progress p ON p.media=m.id WHERE m.id=?", new String[]{String.valueOf(id)});
+        try {
+            if (!cursor.moveToFirst()) throw new IOException("Título indisponível.");
+            Playable playable = new Playable();
+            playable.id = id;
+            playable.title = cursor.getString(0);
+            playable.url = cursor.getString(1);
+            playable.agent = cursor.getString(2);
+            playable.referrer = cursor.getString(3);
+            playable.live = cursor.getInt(4) == LIVE;
+            long position = cursor.isNull(5) ? 0 : cursor.getLong(5), duration = cursor.isNull(6) ? 0 : cursor.getLong(6);
+            playable.position = position > 10_000 && (duration == 0 || position < duration - 60_000) ? position : 0;
+            return playable;
+        } finally { cursor.close(); }
+    }
+
+    void saveProgress(long media, long position, long duration) {
+        if (media <= 0 || duration <= 0 || position < 0) return;
+        ContentValues values = new ContentValues();
+        values.put("media", media);
+        values.put("position", position);
+        values.put("duration", duration);
+        values.put("updated", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("progress", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+}

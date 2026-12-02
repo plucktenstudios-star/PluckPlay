@@ -5,10 +5,10 @@ import tkinter as tk
 
 from service import database
 
-import pluckplay
+from cinema_player import CinemaPlayer
 
 
-class PlayerHost(pluckplay.App):
+class PlayerHost(CinemaPlayer):
     def check_catalog_periodically(self):
         pass  # The desktop catalog service owns synchronization.
 
@@ -22,9 +22,11 @@ class PlayerHost(pluckplay.App):
 def main(action, verify=False):
     root = tk.Tk()
     root.withdraw()
-    if verify:
-        root.attributes('-alpha', 0)
+    root.attributes('-alpha', 1 if verify else 0)
     host = PlayerHost(root, database())
+    if verify:
+        host.player.send('volume', 0)
+    root.title('PluckPlay · Player')
     host.root.protocol('WM_DELETE_WINDOW', host.close)
     if action != 'demo':
         if not action.isascii() or not action.isdigit():
@@ -40,11 +42,21 @@ def main(action, verify=False):
         else:
             host.start_item(dict(row))
         root.deiconify()
+        if not verify:
+            started = time.monotonic()
+
+            def reveal():
+                amount = min(1, (time.monotonic() - started) / .18)
+                root.attributes('-alpha', 1 - (1 - amount) ** 2)
+                if amount < 1:
+                    root.after(16, reveal)
+
+            reveal()
 
     root.after(80, open_player)
     result = 0
     if verify:
-        deadline = time.monotonic() + 16
+        deadline = time.monotonic() + 35
 
         def inspect():
             nonlocal result

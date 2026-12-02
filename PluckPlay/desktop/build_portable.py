@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,7 @@ def build_backend(work):
     return work / 'dist' / 'PluckPlayBackend'
 
 
-def write_notices(folder, version):
+def write_notices(folder):
     folder.mkdir()
     shutil.copy2(PROJECT / 'assets/fonts/source-sans-3/LICENSE.md', folder / 'Source-Sans-3.txt')
     shutil.copy2(DESKTOP / 'node_modules/@fontsource-variable/manrope/LICENSE', folder / 'Manrope.txt')
@@ -57,14 +58,12 @@ def write_notices(folder, version):
             if file.name.upper().startswith(('LICENSE', 'COPYING')) and 'dist-info' in str(file):
                 shutil.copy2(distribution.locate_file(file), folder / f'{name}-{file.name}.txt')
     origin = f'https://download.videolan.org/pub/videolan/vlc/{VLC_VERSION}'
-    release = f'https://github.com/plucktenstudios-star/PluckPlay/releases/download/v{version}'
     (folder / 'VLC-fonte.txt').write_text(
         f'VLC {VLC_VERSION} é distribuído sem modificações. Veja a licença em resources/backend/VLC/COPYING.txt.\n'
-        f'O código-fonte correspondente está disponível em\n{release}/vlc-{VLC_VERSION}.tar.xz\n'
-        f'e na VideoLAN em\n{origin}/vlc-{VLC_VERSION}.tar.xz\n', encoding='utf-8')
+        f'O código-fonte correspondente está disponível na VideoLAN em\n{origin}/vlc-{VLC_VERSION}.tar.xz\n', encoding='utf-8')
 
 
-def make_portable(work, output, vlc_archive):
+def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None):
     package = json.loads((DESKTOP / 'package.json').read_text(encoding='utf-8'))
     version = package['version']
     electron = DESKTOP / 'node_modules/electron/dist'
@@ -75,7 +74,8 @@ def make_portable(work, output, vlc_archive):
     subprocess.run([shutil.which('npm.cmd') or 'npm.cmd', 'run', 'build'], cwd=DESKTOP, check=True)
     work.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
-    archive = output / f'PluckPlay-{version}-Windows-x64.zip'
+    edition = '-Publico' if public or paged_key else ''
+    archive = output / f'PluckPlay-{version}{edition}-Windows-x64.zip'
     with tempfile.TemporaryDirectory(dir=work, prefix='portable-') as temp:
         stage = Path(temp)
         backend = build_backend(stage)
@@ -94,6 +94,16 @@ def make_portable(work, output, vlc_archive):
         (app / 'package.json').write_text(json.dumps({
             'name': package['name'], 'productName': 'PluckPlay', 'version': version, 'main': package['main'],
         }, indent=2), encoding='utf-8')
+        if public:
+            (app / 'catalog-publico.json').write_text(json.dumps({
+                'catalogUrl': public.catalog_url, 'metadataUrl': public.metadata_url,
+                'playbackOrigin': public.playback_origin,
+                **({'publishableKey': public.publishable_key} if public.publishable_key else {}),
+            }), encoding='utf-8')
+            if public_seed:
+                shutil.copy2(public_seed, app / 'catalogo.json.gz')
+        if paged_key:
+            (app / 'catalog-paged.json').write_text(json.dumps({'publishableKey': paged_key}), encoding='utf-8')
         shutil.move(backend, resources / 'backend')
         with ZipFile(vlc_archive) as source:
             source.extractall(stage / 'vlc')
@@ -101,8 +111,11 @@ def make_portable(work, output, vlc_archive):
         if not all((vlc / name).exists() for name in ('libvlc.dll', 'libvlccore.dll', 'plugins', 'COPYING.txt')):
             raise ValueError('O ZIP oficial do VLC não contém o runtime esperado.')
         shutil.move(vlc, resources / 'backend' / 'VLC')
-        write_notices(bundle / 'Licencas', version)
-        (bundle / 'LEIA-ME.txt').write_text(PORTABLE_README, encoding='utf-8')
+        write_notices(bundle / 'Licencas')
+        instructions = PORTABLE_README if not public and not paged_key else (
+            'PluckPlay portátil para Windows x64\n\nExtraia o ZIP inteiro e abra PluckPlay.exe. '
+            'O catálogo oficial é sincronizado na abertura.\n')
+        (bundle / 'LEIA-ME.txt').write_text(instructions, encoding='utf-8')
         with tempfile.NamedTemporaryFile(dir=output, suffix='.tmp', delete=False) as temporary:
             pending = Path(temporary.name)
         try:
@@ -122,10 +135,29 @@ def main():
     parser.add_argument('--vlc', type=Path, required=True)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--public-config', type=Path)
+    parser.add_argument('--public-seed', type=Path)
+    parser.add_argument('--paged-key-file', type=Path)
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Compile no Windows com Python x64.')
-    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve()), flush=True)
+    public = None
+    paged_key = args.paged_key_file.read_text(encoding='ascii').strip() if args.paged_key_file else None
+    if args.paged_key_file and (args.public_config or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', paged_key)):
+        parser.error('Informe somente a chave publicável do catálogo paginado.')
+    if args.public_seed and not args.public_config:
+        parser.error('--public-seed requer --public-config.')
+    if args.public_config:
+        sys.path.insert(0, str(PROJECT))
+        from public_profile import PublicProfile
+        public = PublicProfile(args.public_config)
+        if args.public_seed:
+            import official_catalog
+            with args.public_seed.open('rb') as stream:
+                seed = stream.read(official_catalog.MAX_COMPRESSED + 1)
+            if not official_catalog.decode(seed, public.stream_id):
+                parser.error('O catálogo inicial está vazio.')
+    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key), flush=True)
 
 
 if __name__ == '__main__':

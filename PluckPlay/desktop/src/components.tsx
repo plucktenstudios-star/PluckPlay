@@ -1,20 +1,61 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Film, Play } from 'lucide-react'
+import { ArrowRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Film, Play, Star } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Library, Query, Title } from './library'
+import { cloudLookup } from './cloud-library'
 
-export function Art({ src, eager = false }: { src?: string; eager?: boolean }) {
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => setLoaded(false), [src])
-  return <span className="art">
+const coverQueue = new Set<() => Promise<void>>()
+let runningCovers = 0
+
+function loadQueuedCovers() {
+  while (runningCovers < 3 && coverQueue.size) {
+    const next = coverQueue.values().next().value!
+    coverQueue.delete(next)
+    runningCovers++
+    void next().finally(() => { runningCovers--; loadQueuedCovers() })
+  }
+}
+
+export function Art({ src, eager = false, reference }: { src?: string; eager?: boolean; reference?: string }) {
+  const element = useRef<HTMLSpanElement>(null)
+  const [loaded, setLoaded] = useState('')
+  const [failed, setFailed] = useState('')
+  const [cover, setCover] = useState<{ reference: string; url: string }>()
+  const primary = src && src !== failed ? src : undefined
+  const fallback = cover?.reference === reference && cover?.url !== failed ? cover?.url : undefined
+  const image = primary || fallback
+
+  useEffect(() => {
+    const enrich = cloudLookup() ?? window.pluck?.enrichTitle
+    const target = element.current
+    if (primary || !enrich || !reference || !target || !/^(?:[mfs]:\d+|[a-f0-9]{40})$/.test(reference)) return
+    let active = true
+    const request = async () => {
+      try {
+        const metadata = await enrich(reference, false)
+        if (active && metadata.poster) setCover({ reference, url: metadata.poster })
+      } catch { /* Unavailable images keep their placeholder. */ }
+    }
+    const queue = () => { coverQueue.add(request); loadQueuedCovers() }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); queue() }
+    }, { rootMargin: '120px 0px' })
+    if (eager) queue()
+    else observer.observe(target)
+    return () => { active = false; observer.disconnect(); coverQueue.delete(request) }
+  }, [eager, primary, reference])
+
+  return <span className="art" ref={element}>
     <Film className="art-placeholder" size={30} strokeWidth={1.35} aria-hidden="true" />
-    {src && <img src={src} alt="" className={loaded ? 'is-loaded' : ''} loading={eager ? 'eager' : 'lazy'}
-      decoding="async" onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />}
+    {image && <img key={image} src={image} alt="" className={loaded === image ? 'is-loaded' : ''} loading={eager ? 'eager' : 'lazy'}
+      decoding="async" onLoad={() => setLoaded(image)} onError={() => setFailed(image)} />}
   </span>
 }
 
 export function Meta({ item, genres = true }: { item: Title; genres?: boolean }) {
+  const rating = item.rating?.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   return <div className="meta">
+    {rating && <span className="tmdb-rating" aria-label={`Nota do TMDB ${rating} de 10`} title="Nota do TMDB"><Star size={15} fill="currentColor" aria-hidden="true" /> {rating}<small>/10</small></span>}
     {item.year && <span>{item.year}</span>}
     {item.runtime && <span>{item.runtime}</span>}
     {item.certification && <span className="cert" aria-label={`Classificação ${item.certification}`}>{item.certification}</span>}
@@ -33,19 +74,19 @@ export function SaveButton({ active, change, label = true }: { active?: boolean;
 export function Tile({ item, wide = false, onClick }: { item: Title; wide?: boolean; onClick: () => void }) {
   return <button type="button" className={`tile ${wide ? 'tile-wide' : 'tile-portrait'}`} onClick={onClick}>
     <span className="tile-image">
-      <Art src={wide ? item.backdrop || item.poster : item.poster || item.backdrop} />
+      <Art src={wide ? item.backdrop || item.poster : item.poster || item.backdrop} reference={item.kind !== 'live' ? item.id : undefined} />
       {wide && <span className="play-overlay"><Play size={18} fill="currentColor" /></span>}
       {item.progress && wide && <span className="progress" role="img" aria-label={`${Math.round(item.progress * 100)}% assistido`}>
         <i style={{ width: `${item.progress * 100}%` }} />
       </span>}
     </span>
-    <span className="tile-title">{item.title}</span>
+    <span className="tile-title" title={item.title}>{item.title}</span>
     <span className="tile-note">{item.resumeLabel || [item.year, item.genres[0] || item.group].filter(Boolean).join(' · ')}</span>
   </button>
 }
 
-export function Rail({ name, items, wide = false, open, more }: {
-  name: string; items: Title[]; wide?: boolean; open: (id: string) => void; more?: () => void
+export function Rail({ name, items, wide = false, open, more, variant }: {
+  name: string; items: Title[]; wide?: boolean; open: (id: string) => void; more?: () => void; variant?: 'related'
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState([false, false])
@@ -61,14 +102,14 @@ export function Rail({ name, items, wide = false, open, more }: {
   }, [items])
   if (!items.length) return null
   const move = (direction: number) => scroller.current?.scrollBy({ left: direction * scroller.current.clientWidth * .82, behavior: 'smooth' })
-  return <section className={`rail ${wide ? 'rail-wide' : ''}`} aria-label={name}>
+  return <section className={`rail ${wide ? 'rail-wide' : ''} ${variant ? `rail-${variant}` : ''}`} aria-label={name}>
     <div className="rail-head">
       <h2>{name}</h2>
       <div className="rail-actions">
         {more && <button className="text-button" onClick={more}>Ver todos <ArrowRight size={14} /></button>}
         {(position[0] || position[1]) && <>
-          <button className="rail-arrow" aria-label={`Voltar em ${name}`} disabled={!position[0]} onClick={() => move(-1)}><ArrowLeft size={16} /></button>
-          <button className="rail-arrow" aria-label={`Avançar em ${name}`} disabled={!position[1]} onClick={() => move(1)}><ArrowRight size={16} /></button>
+          <button className="rail-arrow" aria-label={`Voltar em ${name}`} disabled={!position[0]} onClick={() => move(-1)}><ChevronLeft size={19} /></button>
+          <button className="rail-arrow" aria-label={`Avançar em ${name}`} disabled={!position[1]} onClick={() => move(1)}><ChevronRight size={19} /></button>
         </>}
       </div>
     </div>

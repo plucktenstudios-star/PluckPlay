@@ -210,6 +210,7 @@ class Scrollbar(tk.Canvas):
 
 
 class Action(tk.Canvas):
+    FOCUS_COLOR = ACCENT
     PALETTES = {
         'primary': ('#eceae7', '#ffffff', '#17171a'),
         'glass': ('#303035', '#3b3b41', TEXT),
@@ -285,11 +286,11 @@ class Action(tk.Canvas):
         focus = self.focus_get() == self
         if base or self.amount > .025 or focus:
             rounded(self, 1, 1, width-1, height-1, 7, fill=mix(base or self['bg'], hover, self.amount),
-                    outline=ACCENT if focus else '')
+                    outline=self.FOCUS_COLOR if focus else '')
         if variant == 'tab-selected':
-            self.create_line(12, height-2, width-12, height-2, fill=ACCENT, width=2, capstyle='round')
+            self.create_line(12, height-2, width-12, height-2, fill=self.FOCUS_COLOR, width=2, capstyle='round')
         elif variant == 'selected':
-            self.create_line(2, 11, 2, height-11, fill=ACCENT, width=2, capstyle='round')
+            self.create_line(2, 11, 2, height-11, fill=self.FOCUS_COLOR, width=2, capstyle='round')
         x = 12 if self.align == 'left' else max(8, (width-self.content_width()) / 2)
         if self.icon:
             icon_size = 20 if self.variant == 'brand' else 17

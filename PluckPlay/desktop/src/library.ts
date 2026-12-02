@@ -9,6 +9,7 @@ export interface Title {
   year?: string
   runtime?: string
   certification?: string
+  rating?: number
   genres: string[]
   overview?: string
   group?: string
@@ -17,7 +18,10 @@ export interface Title {
   resumeLabel?: string
   resumeId?: string
   resumeSeason?: number
+  versionCount?: number
 }
+
+export type TitleMetadata = Partial<Pick<Title, 'title' | 'poster' | 'backdrop' | 'year' | 'runtime' | 'certification' | 'rating' | 'genres' | 'overview'>>
 
 export interface Episode {
   id: string
@@ -36,6 +40,14 @@ export interface Detail {
   title: Title
   seasons: Season[]
   related: Title[]
+  versions?: FilmVersion[]
+}
+
+export interface FilmVersion {
+  id: string
+  labels: string[]
+  name: string
+  resume: boolean
 }
 
 export interface Home {
@@ -62,6 +74,7 @@ export interface PlaybackSettings {
 }
 
 export interface Library {
+  checkUpdates?: () => Promise<void>
   home: () => Promise<Home>
   list: (query: Query) => Promise<{items: Title[]; more: boolean}>
   genres: (kind?: Kind) => Promise<string[]>
@@ -78,6 +91,10 @@ export interface Library {
 }
 
 interface DesktopLibrary extends Library {
+  publicMode: boolean
+  catalogRequest?: (path: string) => Promise<unknown>
+  bootstrap?: () => Promise<void>
+  enrichTitle: (id: string, full: boolean) => Promise<TitleMetadata>
   showLibrary: () => Promise<void>
   showDemo: () => Promise<void>
 }
