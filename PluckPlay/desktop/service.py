@@ -10,6 +10,8 @@ from contextlib import closing, contextmanager
 from itertools import chain
 from pathlib import Path
 from threading import Event, Lock
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 BASE = Path(__file__).resolve().parent
 if not getattr(sys, 'frozen', False):
@@ -136,9 +138,12 @@ class MetadataLookup:
                 details = self.public.metadata(row['url'], True)
             else:
                 credential = tmdb.saved_credential(connection)
-                if not credential:
-                    return {}
-                details = media_details.fetch(tmdb.Client(credential, self.posters.stop), row['name'], row['kind'])
+                if credential:
+                    details = media_details.fetch(tmdb.Client(credential, self.posters.stop), row['name'], row['kind'])
+                else:
+                    details = remote_tmdb(row['name'], row['kind'])
+                    if not details:
+                        return {}
         except tmdb.TmdbError as error:
             with self.posters.lock:
                 self.posters.paused_until = time.monotonic() + (60 if error.status in (401, 403, 429) else 15)
@@ -147,6 +152,46 @@ class MetadataLookup:
             connection.execute('INSERT OR REPLACE INTO official_detail_cache VALUES (?, ?, ?)',
                                (key, media_details.encode(details), int(time.time())))
         return details
+
+
+def remote_tmdb(name, kind):
+    config_path = Path(__file__).resolve().parent / 'tmdb-proxy.json'
+    if not config_path.is_file():
+        return {}
+    try:
+        key = json.loads(config_path.read_text(encoding='utf-8')).get('publishableKey', '')
+    except (OSError, ValueError):
+        return {}
+    if not key:
+        return {}
+    _, title, year, _ = media_details.identity(name, kind)
+    if not title:
+        return {}
+    params = {'title': title, 'kind': KINDS.get(kind, 'film'), 'full': '1'}
+    if year:
+        params['year'] = year
+    url = 'https://owslvysogpudchvhrafh.supabase.co/functions/v1/pluckplay-tmdb?' + urlencode(params)
+    try:
+        with urlopen(Request(url, headers={'Accept': 'application/json', 'apikey': key}), timeout=8) as response:
+            if response.status != 200:
+                return {}
+            raw = json.loads(response.read(524288).decode('utf-8'))
+    except Exception:
+        return {}
+    if not isinstance(raw, dict) or not raw:
+        return {}
+    out = {}
+    for field in ('poster', 'backdrop', 'overview', 'genres'):
+        if raw.get(field):
+            out[field] = raw[field]
+    if raw.get('year'):
+        out['release'] = str(raw['year'])
+    if raw.get('certification'):
+        out['certificate'] = raw['certification']
+    if isinstance(raw.get('rating'), (int, float)) and raw['rating'] > 0:
+        out['rating'] = raw['rating']
+        out['votes'] = 1
+    return out
 
 
 class Library:

@@ -63,7 +63,7 @@ def write_notices(folder):
         f'O código-fonte correspondente está disponível na VideoLAN em\n{origin}/vlc-{VLC_VERSION}.tar.xz\n', encoding='utf-8')
 
 
-def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None):
+def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None, tmdb_key=None):
     package = json.loads((DESKTOP / 'package.json').read_text(encoding='utf-8'))
     version = package['version']
     electron = DESKTOP / 'node_modules/electron/dist'
@@ -104,6 +104,8 @@ def make_portable(work, output, vlc_archive, public=None, public_seed=None, page
                 shutil.copy2(public_seed, app / 'catalogo.json.gz')
         if paged_key:
             (app / 'catalog-paged.json').write_text(json.dumps({'publishableKey': paged_key}), encoding='utf-8')
+        if tmdb_key:
+            (app / 'tmdb-proxy.json').write_text(json.dumps({'publishableKey': tmdb_key}), encoding='utf-8')
         shutil.move(backend, resources / 'backend')
         with ZipFile(vlc_archive) as source:
             source.extractall(stage / 'vlc')
@@ -138,12 +140,17 @@ def main():
     parser.add_argument('--public-config', type=Path)
     parser.add_argument('--public-seed', type=Path)
     parser.add_argument('--paged-key-file', type=Path)
+    parser.add_argument('--tmdb-key-file', type=Path)
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Compile no Windows com Python x64.')
     public = None
     paged_key = args.paged_key_file.read_text(encoding='ascii').strip() if args.paged_key_file else None
-    if args.paged_key_file and (args.public_config or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', paged_key)):
+    tmdb_key = args.tmdb_key_file.read_text(encoding='ascii').strip() if args.tmdb_key_file else None
+    for key_value in (paged_key, tmdb_key):
+        if key_value and not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', key_value):
+            parser.error('Informe somente a chave publicável.')
+    if args.paged_key_file and args.public_config:
         parser.error('Informe somente a chave publicável do catálogo paginado.')
     if args.public_seed and not args.public_config:
         parser.error('--public-seed requer --public-config.')
@@ -157,7 +164,7 @@ def main():
                 seed = stream.read(official_catalog.MAX_COMPRESSED + 1)
             if not official_catalog.decode(seed, public.stream_id):
                 parser.error('O catálogo inicial está vazio.')
-    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key), flush=True)
+    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key, tmdb_key), flush=True)
 
 
 if __name__ == '__main__':

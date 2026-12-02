@@ -106,6 +106,40 @@ final class TmdbClient {
         return out;
     }
 
+    static JSONObject fetchRemote(String rawTitle, boolean isSeries, boolean full, String origin, String publishableKey) throws IOException {
+        if (publishableKey == null || publishableKey.isEmpty()) return new JSONObject();
+        String[] query = cleanQuery(rawTitle);
+        String title = query[0], year = query[1];
+        if (title.isEmpty()) return new JSONObject();
+        String address = origin + "/functions/v1/pluckplay-tmdb?title=" + encode(title)
+            + "&kind=" + (isSeries ? "series" : "film")
+            + (year.isEmpty() ? "" : "&year=" + year)
+            + (full ? "&full=1" : "");
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(8000);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("apikey", publishableKey);
+        try {
+            if (connection.getResponseCode() != 200) throw new IOException("TMDB indisponível.");
+            try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                for (int count; (count = in.read(buffer)) != -1;) {
+                    if (out.size() + count > 512 * 1024) throw new IOException("Resposta muito grande.");
+                    out.write(buffer, 0, count);
+                }
+                JSONObject json = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
+                if (full && json.length() > 0) json.put("_full", true);
+                return json;
+            } catch (JSONException invalid) {
+                throw new IOException("Resposta inválida.");
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     private static String movieCert(JSONObject root) {
         if (root == null) return "";
         JSONArray list = root.optJSONArray("results");

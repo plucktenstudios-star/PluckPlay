@@ -370,8 +370,14 @@ final class LocalLibrary extends SQLiteOpenHelper {
             }
         } finally { cached.close(); }
         String credential = tmdbCredential();
-        if (credential.isEmpty()) return new JSONObject();
-        JSONObject data = TmdbClient.fetch(title, isSeries, full, credential);
+        JSONObject data;
+        if (!credential.isEmpty()) {
+            data = TmdbClient.fetch(title, isSeries, full, credential);
+        } else {
+            String proxyKey = appContext.getString(R.string.pluckplay_tmdb_proxy_key);
+            if (proxyKey.isEmpty()) return new JSONObject();
+            data = TmdbClient.fetchRemote(title, isSeries, full, "https://owslvysogpudchvhrafh.supabase.co", proxyKey);
+        }
         boolean hasFull = data.optBoolean("_full", false);
         data.remove("_full");
         if (data.length() > 0) {

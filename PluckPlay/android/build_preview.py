@@ -19,13 +19,14 @@ def run(*arguments):
     subprocess.run([str(argument) for argument in arguments], check=True)
 
 
-def build(tools, work, output, catalog_key=''):
+def build(tools, work, output, catalog_key='', tmdb_proxy_key=''):
     version = json.loads((PROJECT / 'desktop/package.json').read_text(encoding='utf-8'))['version']
     preview = re.fullmatch(r'\d+\.\d+\.\d+-preview\.([1-9]\d{0,5})', version)
     if not preview or output.name != f'PluckPlay-Android-Preview-{preview[1]}.apk':
         raise ValueError('Use o número da prévia do PluckPlay no nome do APK.')
-    if catalog_key and not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', catalog_key):
-        raise ValueError('A configuração do catálogo aceita somente a chave publicável.')
+    for key_value in (catalog_key, tmdb_proxy_key):
+        if key_value and not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', key_value):
+            raise ValueError('A configuração do catálogo aceita somente a chave publicável.')
     tools = tools.resolve()
     jdk, = (tools / 'jdk').glob('jdk-*')
     java = jdk / 'bin/java.exe'
@@ -46,7 +47,8 @@ def build(tools, work, output, catalog_key=''):
         resources, assets = stage / 'res', stage / 'assets'
         shutil.copytree(ANDROID / 'res', resources)
         (resources / 'values/catalog_config.xml').write_text(
-            '<resources><string name="pluckplay_catalog_key">' + catalog_key + '</string></resources>',
+            '<resources><string name="pluckplay_catalog_key">' + catalog_key + '</string>'
+            '<string name="pluckplay_tmdb_proxy_key">' + tmdb_proxy_key + '</string></resources>',
             encoding='utf-8')
         shutil.copytree(dist, assets / 'site', ignore=shutil.ignore_patterns('demo.mp4'))
         (assets / 'licenses').mkdir()
@@ -95,6 +97,8 @@ if __name__ == '__main__':
     parser.add_argument('--work', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--catalog-key-file', type=Path)
+    parser.add_argument('--tmdb-key-file', type=Path)
     args = parser.parse_args()
     public_key = args.catalog_key_file.read_text(encoding='ascii').strip() if args.catalog_key_file else ''
-    build(args.tools, args.work.resolve(), args.out.resolve(), public_key)
+    tmdb_key = args.tmdb_key_file.read_text(encoding='ascii').strip() if args.tmdb_key_file else ''
+    build(args.tools, args.work.resolve(), args.out.resolve(), public_key, tmdb_key)
