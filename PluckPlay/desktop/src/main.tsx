@@ -194,7 +194,6 @@ function spatial(event: KeyboardEvent) {
 
 function PlaybackPreferences() {
   const [settings, setSettings] = useState<PlaybackSettings>()
-  const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -209,36 +208,18 @@ function PlaybackPreferences() {
       const updated = await action()
       if (updated) {
         setSettings(updated)
-        setSecret('')
         setMessage(success)
       }
     } catch { setMessage(error) }
     finally { setBusy(false) }
   }
 
-  async function saveCredential() {
-    await change(() => api.setTmdb(secret), 'TMDB conectado e credencial salva.', 'Confira a credencial e a conexão com o TMDB.')
-  }
-
   return <div className="playback-settings" id="playback-settings">
     {settings && <>
-      {!androidLocal && <>
-        <h2>VLC</h2>
-        <p>{settings.vlcDirectory || 'VLC de 64 bits ainda não detectado.'}</p>
-        <button className="quiet-button" disabled={busy} onClick={() => change(api.chooseVlc, 'VLC configurado.', 'Selecione uma instalação completa do VLC de 64 bits.')}>Selecionar vlc.exe</button>
-      </>}
-      <form onSubmit={event => { event.preventDefault(); void saveCredential() }}>
-        <h2>Capas do TMDB</h2>
-        <label htmlFor="tmdb-credential">{settings.tmdbConfigured ? (androidLocal ? 'Credencial salva neste aparelho.' : 'Credencial salva neste perfil do Windows.') : 'API Key ou API Read Access Token'}</label>
-        <input id="tmdb-credential" type="password" autoComplete="off" maxLength={2055} required={!settings.tmdbConfigured}
-          placeholder={settings.tmdbConfigured ? 'Cole outra credencial para substituir' : undefined} value={secret} onChange={event => setSecret(event.target.value)} />
-        <div className="flex flex-wrap gap-2">
-          <button className="primary-button" disabled={busy} type="submit">Testar e salvar</button>
-          {settings.tmdbConfigured && <button className="quiet-button" disabled={busy} type="button"
-            onClick={() => change(() => api.setTmdb(null), 'Credencial do TMDB removida.', 'Não foi possível remover a credencial.')}>Remover credencial</button>}
-        </div>
-        <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
-      </form>
+      <h2>VLC</h2>
+      <p>{settings.vlcDirectory || 'VLC de 64 bits ainda não detectado.'}</p>
+      <button className="quiet-button" disabled={busy} onClick={() => change(api.chooseVlc, 'VLC configurado.', 'Selecione uma instalação completa do VLC de 64 bits.')}>Selecionar vlc.exe</button>
+      <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
     </>}
     <p className="settings-feedback" role="status">{message || (busy ? 'Aguarde…' : !settings ? 'Carregando ajustes…' : '')}</p>
   </div>
@@ -468,10 +449,10 @@ function App() {
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
             <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Atualizar playlists por link' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
-            <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
-              onClick={() => (connected || androidLocal) ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
-              <MonitorPlay /><span><strong>{androidLocal ? 'Capas do TMDB' : 'Player e capas'}</strong><small>{androidLocal ? 'Configure a chave oficial do TMDB para capas e sinopses.' : 'Gerencie o VLC e a conexão com o TMDB.'}</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
-            </button>
+            {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
+              onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
+              <MonitorPlay /><span><strong>Player</strong><small>Gerencie o VLC usado na reprodução.</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
+            </button>}
             {showPlaybackSettings && <PlaybackPreferences />}
             <button onClick={() => play('demo')}><CircleHelp /><span><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span><ArrowRight /></button>
             {androidLocal && <button disabled={busy} onClick={() => perform(androidLocal.clear)}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists importadas deste aparelho.</small></span><ArrowRight /></button>}
