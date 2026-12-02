@@ -426,7 +426,7 @@ function App() {
                 {!publicMode && <div className="feature-actions">
                   <button className="primary-button" onClick={() => perform(api.importPlaylist)}><FolderOpen /> Importar uma playlist</button>
                   <button className="quiet-button" onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /> Importar por link</button>
-                  <button className="quiet-button" disabled={busy} onClick={() => perform(() => api.importUrl('https://iptv-org.github.io/iptv/index.m3u'))}><Play /> Canais públicos (iptv-org)</button>
+                  <button className="quiet-button" disabled={busy} onClick={() => perform(() => api.importUrl('https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u'))}><Play /> Canais públicos (iptv-org)</button>
                   {connected ? <button className="quiet-button" onClick={() => connected.showDemo()}><Play /> Explorar demonstração</button>
                     : androidDemo && <button className="quiet-button" onClick={() => play('demo')}><Play /> Testar reprodução</button>}
                 </div>}
@@ -448,7 +448,7 @@ function App() {
           <div className="settings-group">
             <button disabled={busy} onClick={() => perform(api.importPlaylist)}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
-            <button disabled={busy} onClick={() => perform(() => api.importUrl('https://iptv-org.github.io/iptv/index.m3u'))}><Play /><span><strong>Canais públicos (iptv-org)</strong><small>Carregue a lista pública de canais gratuitos de TV ao vivo.</small></span><ArrowRight /></button>
+            <button disabled={busy} onClick={() => perform(() => api.importUrl('https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u'))}><Play /><span><strong>Canais públicos (iptv-org)</strong><small>Carregue a lista pública de canais gratuitos de TV ao vivo.</small></span><ArrowRight /></button>
             <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Atualizar playlists por link' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
             {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
