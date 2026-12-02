@@ -17,8 +17,15 @@ function json(body: unknown, status = 200, cache = false) {
 }
 
 async function tmdbGet(path: string, token: string) {
-  const res = await fetch(`${TMDB_API}${path}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+  const isBearer = token.includes('.');
+  const url = isBearer
+    ? `${TMDB_API}${path}`
+    : `${TMDB_API}${path}${path.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(token)}`;
+  const res = await fetch(url, {
+    headers: {
+      Accept: 'application/json',
+      ...(isBearer ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
   if (!res.ok) throw new Error(`TMDB ${res.status}`);
   return await res.json();
@@ -91,7 +98,7 @@ Deno.serve(async request => {
       if (cert) out.certification = cert;
     }
     return json(out, 200, true);
-  } catch {
-    return json({ error: 'TMDB lookup failed' }, 502);
+  } catch (err) {
+    return json({ error: 'TMDB lookup failed', detail: err instanceof Error ? err.message : String(err) }, 502);
   }
 });
