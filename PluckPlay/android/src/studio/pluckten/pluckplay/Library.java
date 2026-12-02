@@ -59,7 +59,9 @@ public final class Library extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String path = uri.getPath();
-                if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost()) || path == null) return missing();
+                if (!"https".equals(uri.getScheme())) return missing();
+                if (!HOST.equals(uri.getHost())) return null;
+                if (path == null) return missing();
                 if (path.equals("/logo")) return logo(uri.getQueryParameter("u"));
                 if (!path.matches("/site/[A-Za-z0-9_./-]+") || path.contains("..")) return missing();
                 try {

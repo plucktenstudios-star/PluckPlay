@@ -112,14 +112,17 @@ async function downloadAndApply(window, update) {
       window.setTitle(`${baseTitle} — Preparando atualização…`)
     }
     await fs.mkdir(stage, { recursive: true })
-    await runCommand('tar.exe', ['-xf', archive, '-C', stage])
+    const escapePs = value => value.replaceAll("'", "''")
+    await runCommand('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command',
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${escapePs(archive)}', '${escapePs(stage)}')`,
+    ])
     const extracted = path.join(stage, 'PluckPlay')
     if (!existsSync(path.join(extracted, 'PluckPlay.exe'))) {
       throw new Error('O pacote de atualização está incompleto.')
     }
 
     const script = path.join(workDir, 'apply.ps1')
-    const escapePs = value => value.replaceAll("'", "''")
     await fs.writeFile(script, [
       `$pidToWait = ${process.pid}`,
       'try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}',
@@ -129,12 +132,15 @@ async function downloadAndApply(window, update) {
       `Remove-Item -LiteralPath '${escapePs(workDir)}' -Recurse -Force -ErrorAction SilentlyContinue`,
     ].join('\r\n'), 'utf8')
 
-    if (!window.isDestroyed()) window.setProgressBar(-1)
+    if (!window.isDestroyed()) {
+      window.setProgressBar(-1)
+      window.destroy()
+    }
     const updater = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], {
       detached: true, windowsHide: true, stdio: 'ignore',
     })
     updater.unref()
-    app.quit()
+    app.exit(0)
   } catch (error) {
     if (!window.isDestroyed()) {
       window.setProgressBar(-1)

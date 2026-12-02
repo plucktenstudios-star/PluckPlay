@@ -534,7 +534,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
             showWhere.append(" AND ('s'||s.id) IN (SELECT ref FROM favorites)");
         }
         String media = "SELECT 'm'||m.id AS ref, m.title, m.kind, m.logo, m.grp, m.norm, m.id AS ord FROM media m" + mediaWhere;
-        String shows = "SELECT 's'||s.id AS ref, s.title, 2, s.logo, s.grp, s.norm, s.id AS ord FROM shows s" + showWhere;
+        String shows = "SELECT 's'||s.id AS ref, s.title, 2 AS kind, s.logo, s.grp, s.norm, s.id AS ord FROM shows s" + showWhere;
         boolean searching = terms.length > 0 && !terms[0].isEmpty();
         String order = searching ? " ORDER BY length(norm), norm" : " ORDER BY ord DESC";
         String sql;
