@@ -11,7 +11,7 @@ import { androidLocalLibrary, type AndroidBridge } from './android-library'
 import { clearSession, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
-import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, loadProfiles, saveCloudProfiles, saveProfiles, type Profile } from './profiles'
+import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, fetchCloudProfileState, loadLocalProfileState, loadProfiles, mediaSyncKey, saveCloudProfiles, saveCloudProfileState, saveProfiles, type Profile, type ProfileCloudState } from './profiles'
 import { tizenLibrary, type PlayableStream } from './tizen-library'
 import { TizenPlayer } from './TizenPlayer'
 import pkg from '../package.json'
@@ -454,6 +454,7 @@ function App() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [profilesLoading, setProfilesLoading] = useState(false)
   const [activeProfile, setActiveProfile] = useState<Profile | null>(null)
+  const [cloudState, setCloudState] = useState<ProfileCloudState>({ favorites: [], watching: [] })
   const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -545,6 +546,54 @@ function App() {
   }, [session, supabaseKey])
 
   useEffect(() => {
+    if (!session || !activeProfile || !supabaseKey) {
+      setCloudState({ favorites: [], watching: [] })
+      return
+    }
+    const cached = loadLocalProfileState(session.email, activeProfile.id)
+    setCloudState(cached)
+    let active = true
+    void (async () => {
+      const valid = await refreshSession(session, supabaseKey)
+      if (!active || !valid) return
+      const remote = await fetchCloudProfileState(valid.accessToken, supabaseKey, valid.email, activeProfile.id)
+      if (active && remote) setCloudState(remote)
+    })()
+    return () => { active = false }
+  }, [session, activeProfile, supabaseKey])
+
+  const persistCloudState = useCallback((next: ProfileCloudState) => {
+    setCloudState(next)
+    if (!session || !activeProfile || !supabaseKey) return
+    void (async () => {
+      const valid = await refreshSession(session, supabaseKey)
+      if (valid) await saveCloudProfileState(valid.accessToken, supabaseKey, valid.email, activeProfile.id, next)
+    })()
+  }, [session, activeProfile, supabaseKey])
+
+  useEffect(() => {
+    if (!home?.watching.length || !session || !activeProfile || !supabaseKey) return
+    let changed = false
+    const nextMap = new Map(cloudState.watching.map(w => [w.key, w]))
+    for (const item of home.watching) {
+      if (item.kind === 'live' || !item.progress) continue
+      const key = mediaSyncKey(item.kind, item.title)
+      const prev = nextMap.get(key)
+      if (!prev || Math.abs(prev.progress - item.progress) > 0.02 || prev.resumeLabel !== item.resumeLabel) {
+        nextMap.set(key, {
+          key, title: item.title, kind: item.kind, poster: item.poster,
+          progress: item.progress, resumeLabel: item.resumeLabel, updated: Date.now(),
+        })
+        changed = true
+      }
+    }
+    if (changed) {
+      const sorted = [...nextMap.values()].sort((a, b) => b.updated - a.updated).slice(0, 20)
+      persistCloudState({ ...cloudState, watching: sorted })
+    }
+  }, [home?.watching])
+
+  useEffect(() => {
     if (!authReady || (supabaseKey && (!session || !activeProfile))) return
     let current = true
     setHomeError(false)
@@ -605,13 +654,21 @@ function App() {
     const token = ++detailsToken.current
     setDetailPending(true)
     try {
-      const data = await api.detail(id)
+      let targetId = id
+      if (id.startsWith('cloud:')) {
+        const [, kindPart, ...rest] = id.split(':')
+        const term = decodeURIComponent(rest.join(':'))
+        const found = await api.list({ kind: (kindPart === 'series' ? 'series' : 'film'), term, offset: 0, limit: 1 })
+        if (!found.items.length) throw new Error('Título não encontrado na lista deste aparelho.')
+        targetId = found.items[0].id
+      }
+      const data = await api.detail(targetId)
       if (token === detailsToken.current) {
         setDetail(data)
         content.current?.scrollTo({ top: 0 })
         window.setTimeout(() => document.querySelector<HTMLButtonElement>('.back-button')?.focus({ preventScroll: true }), 30)
       }
-    } catch { if (token === detailsToken.current) notify('Título indisponível.') }
+    } catch { if (token === detailsToken.current) notify('Título indisponível neste aparelho.') }
     finally { if (token === detailsToken.current) setDetailPending(false) }
   }, [notify])
   useEffect(() => { if (fromQuery && !connected) void open(fromQuery) }, [open])
@@ -649,6 +706,19 @@ function App() {
       setDetail(current => current?.title.id === id ? { ...current, title: { ...current.title, favorite: selected } } : current)
       setRevision(value => value + 1)
       notify(selected ? 'Adicionado à minha lista.' : 'Removido da minha lista.')
+      if (session && activeProfile && supabaseKey) {
+        const source = detail?.title.id === id ? detail.title
+          : [...(home?.features ?? []), ...(home?.around ?? []), ...(home?.films ?? []), ...(home?.series ?? []), ...(home?.watching ?? [])].find(t => t.id === id)
+          ?? (await api.detail(id).then(d => d.title).catch(() => undefined))
+        if (source && source.kind !== 'live') {
+          const key = mediaSyncKey(source.kind, source.title)
+          const filtered = cloudState.favorites.filter(f => f.key !== key)
+          const nextFavs = selected
+            ? [{ key, title: source.title, kind: source.kind as 'film' | 'series', poster: source.poster }, ...filtered].slice(0, 30)
+            : filtered
+          persistCloudState({ ...cloudState, favorites: nextFavs })
+        }
+      }
     } catch { notify('Não foi possível atualizar sua lista.') }
   }
 
@@ -711,6 +781,23 @@ function App() {
     await perform(api.sync, setSyncStatus, 'Não foi possível sincronizar o catálogo. Tente novamente.')
     setSyncing(false)
   }
+
+  const mergedWatching = useMemo(() => {
+    const local = home?.watching ?? []
+    const localKeys = new Set(local.map(item => mediaSyncKey(item.kind, item.title)))
+    const remote: Title[] = cloudState.watching
+      .filter(w => !localKeys.has(w.key))
+      .map(w => ({
+        id: `cloud:${w.kind}:${encodeURIComponent(w.title)}`,
+        title: w.title,
+        kind: w.kind,
+        poster: w.poster,
+        progress: w.progress,
+        resumeLabel: w.resumeLabel,
+        genres: [],
+      }))
+    return [...local, ...remote]
+  }, [home?.watching, cloudState.watching])
 
   const currentAvatar = activeProfile ? avatarById(activeProfile.avatar) : null
 
@@ -777,7 +864,7 @@ function App() {
                 </div>}
               </section>}
             <div className="home-rails">
-              <Rail name="Continue assistindo" items={home.watching} wide open={open} />
+              <Rail name="Continue assistindo" items={mergedWatching} wide open={open} />
               <Rail name="Para descobrir" items={home.around} open={open} />
               <Rail name="Filmes" items={home.films} open={open} more={() => navigate('film')} />
               <Rail name="Séries" items={home.series} open={open} more={() => navigate('series')} />
@@ -879,7 +966,21 @@ function App() {
               </div>
             ) : <p className="status-text search-empty"><ArrowDown size={19} /> Digite o nome de um título para pesquisar.</p>
           ) : (
-            <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />
+            <>
+              <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />
+              {page === 'mine' && cloudState.favorites.length > 0 && (
+                <div className="search-suggestions" style={{ marginTop: 24 }}>
+                  <Rail name="Salvos na nuvem do perfil" items={cloudState.favorites.map(f => ({
+                    id: `cloud:${f.kind}:${encodeURIComponent(f.title)}`,
+                    title: f.title,
+                    kind: f.kind,
+                    poster: f.poster,
+                    genres: [],
+                    favorite: true,
+                  }))} open={open} />
+                </div>
+              )}
+            </>
           )}
         </section>}
       </motion.div>

@@ -24,7 +24,8 @@ body{font-size:16px}
 button,input{font:inherit}
 button{cursor:pointer;border:0;color:inherit}
 button:disabled{cursor:default}
-button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+.quiet-button:focus-visible,.primary-button:focus-visible,.search-action:focus-visible,.profile-trigger:focus-visible,.filters button:focus-visible{border-radius:999px;outline:2px solid var(--accent);outline-offset:3px}
 button{ -webkit-tap-highlight-color:transparent }
 h1,h2,h3,p{margin:0}
 h1,h2,.brand{font-family:var(--display)}

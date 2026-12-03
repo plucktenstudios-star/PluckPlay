@@ -12,6 +12,38 @@ export interface Profile {
   avatar: string
 }
 
+export interface CloudWatchItem {
+  key: string
+  title: string
+  kind: 'film' | 'series'
+  poster?: string
+  progress: number
+  resumeLabel?: string
+  updated: number
+}
+
+export interface CloudFavoriteItem {
+  key: string
+  title: string
+  kind: 'film' | 'series'
+  poster?: string
+}
+
+export interface ProfileCloudState {
+  favorites: CloudFavoriteItem[]
+  watching: CloudWatchItem[]
+}
+
+export function mediaSyncKey(kind: string, title: string): string {
+  const norm = (title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+  return `${kind}:${norm}`
+}
+
 export const AVATARS: ProfileAvatar[] = [
   { id: 'violet', label: 'Violeta', bg: 'linear-gradient(135deg, #9868ff, #5b28c9)', accent: '#e7dbff', emoji: '🎬' },
   { id: 'indigo', label: 'Índigo', bg: 'linear-gradient(135deg, #6366f1, #3730a3)', accent: '#e0e7ff', emoji: '🍿' },
@@ -92,6 +124,96 @@ export async function saveCloudProfiles(accessToken: string, apikey: string, ema
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ data: { pluckplay_profiles: clean } }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+function stateStorageKey(email: string, profileId: string) {
+  return `pluckplay-state:${(email || 'local').toLowerCase()}:${profileId}`
+}
+
+export function loadLocalProfileState(email: string, profileId: string): ProfileCloudState {
+  try {
+    const raw = localStorage.getItem(stateStorageKey(email, profileId))
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ProfileCloudState>
+      return {
+        favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 30) : [],
+        watching: Array.isArray(parsed.watching) ? parsed.watching.slice(0, 20) : [],
+      }
+    }
+  } catch { /* Ignora cache inválido. */ }
+  return { favorites: [], watching: [] }
+}
+
+export function saveLocalProfileState(email: string, profileId: string, state: ProfileCloudState) {
+  try {
+    localStorage.setItem(stateStorageKey(email, profileId), JSON.stringify({
+      favorites: state.favorites.slice(0, 30),
+      watching: state.watching.slice(0, 20),
+    }))
+  } catch { /* Ignora erro de disco. */ }
+}
+
+export async function fetchCloudProfileState(
+  accessToken: string,
+  apikey: string,
+  email: string,
+  profileId: string,
+): Promise<ProfileCloudState | null> {
+  if (!accessToken || !apikey || !profileId) return null
+  try {
+    const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+      method: 'GET',
+      headers: { apikey, Authorization: `Bearer ${accessToken}` },
+    })
+    if (!response.ok) return null
+    const data = await response.json() as { user_metadata?: { pluckplay_state?: Record<string, ProfileCloudState> } }
+    const raw = data?.user_metadata?.pluckplay_state?.[profileId]
+    const clean: ProfileCloudState = {
+      favorites: Array.isArray(raw?.favorites) ? raw.favorites.slice(0, 30) : [],
+      watching: Array.isArray(raw?.watching) ? raw.watching.slice(0, 20) : [],
+    }
+    saveLocalProfileState(email, profileId, clean)
+    return clean
+  } catch {
+    return null
+  }
+}
+
+export async function saveCloudProfileState(
+  accessToken: string,
+  apikey: string,
+  email: string,
+  profileId: string,
+  state: ProfileCloudState,
+): Promise<boolean> {
+  const clean: ProfileCloudState = {
+    favorites: state.favorites.slice(0, 30),
+    watching: state.watching.slice(0, 20),
+  }
+  saveLocalProfileState(email, profileId, clean)
+  if (!accessToken || !apikey || !profileId) return false
+  try {
+    const getRes = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+      method: 'GET',
+      headers: { apikey, Authorization: `Bearer ${accessToken}` },
+    })
+    const existing = getRes.ok
+      ? ((await getRes.json()) as { user_metadata?: { pluckplay_state?: Record<string, ProfileCloudState> } })?.user_metadata?.pluckplay_state ?? {}
+      : {}
+    const nextMap = { ...existing, [profileId]: clean }
+    const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ data: { pluckplay_state: nextMap } }),
     })
     return response.ok
   } catch {

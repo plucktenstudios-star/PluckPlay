@@ -394,6 +394,14 @@ public final class Player extends Activity {
                 togglePlayPause();
                 return true;
             }
+            if (code == KeyEvent.KEYCODE_MEDIA_PLAY && video != null && prepared && !video.isPlaying()) {
+                togglePlayPause();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_PAUSE && video != null && prepared && video.isPlaying()) {
+                togglePlayPause();
+                return true;
+            }
             if (code == KeyEvent.KEYCODE_MEDIA_REWIND) {
                 showHud(true);
                 seekBy(-10_000);
