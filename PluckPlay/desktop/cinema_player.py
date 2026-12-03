@@ -16,20 +16,33 @@ from visual import Action, draw_icon, font, photo, rounded
 
 
 BLACK = '#07070b'
-GLASS = '#111017'
+GLASS = '#0e0d14'
 ACTIVE = '#b897ff'
+ACCENT_FILL = '#8851f0'
 INK = '#f5f2fa'
 MUTED = '#a69fb5'
-EDGE = '#2c263b'
+EDGE = '#2a2438'
 
 
 class Control(Action):
     RADIUS = 18
     FOCUS_COLOR = '#b897ff'
-    PALETTES = {**Action.PALETTES, 'primary': ('#ffffff', '#ebe3ff', '#09090b'),
-                'glass': ('#242030', '#38314a', INK), 'secondary': ('#1c1826', '#312a42', INK),
-                'quiet': (None, '#242030', '#ccc5d9'), 'selected': ('#332652', '#473670', INK),
+    PALETTES = {**Action.PALETTES, 'primary': ('#8851f0', '#9d6dff', '#ffffff'),
+                'glass': ('#1c1828', '#2a243b', INK), 'secondary': ('#191524', '#282238', INK),
+                'quiet': (None, '#242030', '#d8d2e6'), 'selected': ('#332652', '#473670', INK),
                 'tab': (None, '#242030', MUTED), 'tab-selected': ('#332652', '#473670', INK)}
+
+    def __init__(self, parent, text, command, *, icon='', variant='secondary', surface=None,
+                 width=None, height=34, align='center'):
+        super().__init__(parent, text, command, icon=icon, variant=variant, surface=surface,
+                         width=width, height=height, align=align)
+
+    @property
+    def label_size(self):
+        return 10
+
+    def strong_text(self):
+        return self.variant == 'primary'
 
 
 class Scrubber(tk.Canvas):
@@ -122,34 +135,34 @@ class CinemaPlayer(App):
         self.player_view = tk.Frame(self.root, bg=BLACK)
         self.video = tk.Frame(self.player_view, bg='#000000')
         self.video.place(relwidth=1, relheight=1)
-        self.header = tk.Frame(self.player_view, bg=GLASS, padx=11, pady=10)
-        Control(self.header, 'Voltar', self.leave_player, icon='back', variant='glass').pack(side='left')
+        self.header = tk.Frame(self.player_view, bg=GLASS, padx=14, pady=9)
+        Control(self.header, 'Voltar', self.leave_player, icon='back', variant='glass', width=92).pack(side='left')
         headline = tk.Frame(self.header, bg=GLASS)
-        headline.pack(side='left', fill='x', expand=True, padx=(17, 8))
-        self.play_title = text(headline, size=15, strong=True)
+        headline.pack(side='left', fill='x', expand=True, padx=(16, 8))
+        self.play_title = text(headline, size=13, strong=False)
         self.play_title.pack(fill='x')
-        self.context = text(headline, size=10, muted=True)
+        self.context = text(headline, size=9, muted=True)
         self.context.pack(fill='x')
         Control(self.header, 'Configurações', self.settings, icon='settings', variant='quiet').pack(side='right', padx=(6, 0))
         Control(self.header, 'Informações', self.toggle_panel, icon='layers', variant='glass').pack(side='right')
 
-        self.footer = tk.Frame(self.player_view, bg=GLASS, padx=13, pady=8)
+        self.footer = tk.Frame(self.player_view, bg=GLASS, padx=14, pady=8)
         seekrow = tk.Frame(self.footer, bg=GLASS)
         seekrow.pack(fill='x')
         self.timeline = Scrubber(seekrow, lambda: self.drag_end(None))
         self.timeline.bind('<Button-1>', self.drag_start, add='+')
         self.timeline.pack(side='left', fill='x', expand=True)
-        self.timeline_text = text(seekrow, '00:00', 10, muted=True)
+        self.timeline_text = text(seekrow, '00:00', 9, muted=True)
         self.timeline_text.pack(side='right', padx=(10, 3))
         controls = tk.Frame(self.footer, bg=GLASS)
-        controls.pack(fill='x', pady=(4, 0))
-        self.pause_button = Control(controls, 'Pausar', self.pause, icon='pause', variant='primary', width=136)
-        self.pause_button.pack(side='left', padx=(0, 5))
+        controls.pack(fill='x', pady=(5, 0))
+        self.pause_button = Control(controls, 'Pausar', self.pause, icon='pause', variant='primary', width=114)
+        self.pause_button.pack(side='left', padx=(0, 6))
         for label, offset in (('−10 s', -10_000), ('+10 s', 10_000)):
-            Control(controls, label, partial(self.skip, offset), variant='quiet', width=53).pack(side='left')
-        self.play_status = text(controls, size=10, muted=True)
-        self.play_status.pack(side='left', padx=(12, 0))
-        Control(controls, '', self.toggle_fullscreen, icon='expand', variant='glass', width=39).pack(side='right', padx=(6, 0))
+            Control(controls, label, partial(self.skip, offset), variant='glass', width=54).pack(side='left', padx=(0, 4))
+        self.play_status = text(controls, size=9, muted=True)
+        self.play_status.pack(side='left', padx=(10, 0))
+        Control(controls, '', self.toggle_fullscreen, icon='expand', variant='glass', width=36).pack(side='right', padx=(6, 0))
         for label, action in (('Qualidade', self.quality), ('Legendas', partial(self.track_menu, 'subtitle')),
                               ('Áudio', partial(self.track_menu, 'audio'))):
             button = Control(controls, label, lambda: None, variant='quiet')
@@ -163,13 +176,13 @@ class CinemaPlayer(App):
         Control(controls, '', self.mute, icon='volume', variant='quiet', width=33).pack(side='right')
         self.last_volume = self.volume or 70
 
-        self.video_hint = tk.Frame(self.player_view, bg=GLASS, padx=26, pady=19)
-        self.video_message = text(self.video_hint, size=11, muted=True)
+        self.video_hint = tk.Frame(self.player_view, bg=GLASS, padx=22, pady=16)
+        self.video_message = text(self.video_hint, size=10, muted=True)
         self.video_message.pack(fill='x')
-        self.pause_title = text(self.video_hint, size=24, strong=True)
+        self.pause_title = text(self.video_hint, size=16, strong=False)
         self.pause_title.configure(wraplength=360)
-        self.pause_title.pack(fill='x', pady=(4, 9))
-        self.pause_action = Control(self.video_hint, 'Continuar', self.pause, icon='play', variant='primary')
+        self.pause_title.pack(fill='x', pady=(4, 10))
+        self.pause_action = Control(self.video_hint, 'Continuar', self.pause, icon='play', variant='primary', width=132)
 
         self.panel = tk.Frame(self.player_view, bg=GLASS)
         self.panel_tabs = tk.Frame(self.panel, bg=GLASS)

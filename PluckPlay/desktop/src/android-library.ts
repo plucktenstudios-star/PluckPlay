@@ -8,6 +8,7 @@ export interface AndroidBridge {
   hasLocalLibrary?: () => boolean
   supabaseKey?: () => string
   version?: () => string
+  isLiteMode?: () => boolean
   call?: (id: number, operation: string, args: string) => void
   importUrl?: (id: number, address: string) => void
   pickPlaylist?: (id: number) => void

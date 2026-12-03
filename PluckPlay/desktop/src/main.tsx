@@ -23,6 +23,7 @@ const online = transport ? cloudLibrary(transport) : undefined
 if (online) setCloudLookup(online.enrichTitle)
 const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
 if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
+if (androidDemo?.isLiteMode?.()) document.documentElement.classList.add('lite-tv')
 const api = online ?? androidLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined

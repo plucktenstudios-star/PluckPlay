@@ -11,7 +11,7 @@ const repository = 'plucktenstudios-star/PluckPlay'
 const api = `https://api.github.com/repos/${repository}/releases?per_page=15`
 const download = `https://github.com/${repository}/releases/download/`
 const versionPattern = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-preview\.(\d{1,6}))?$/
-const filenamePattern = /^PluckPlay-(.+?)(-Publico)?-Windows-x64\.zip$/
+const filenamePattern = /^PluckPlay-(.+?)(-Publico)?-Windows-x64(?:-Setup\.exe|\.zip)$/
 const day = 86_400_000
 
 function parseVersion(value) {
@@ -41,7 +41,11 @@ function selectUpdate(releases, installed, publicMode) {
       if (!match || Boolean(match[2]) !== publicMode) continue
       const version = parseVersion(match[1])
       const url = `${download}${tag}/${asset.name}`
-      if (!version || compare(version, newest) <= 0 || asset.browser_download_url !== url) continue
+      if (!version || asset.browser_download_url !== url) continue
+      const order = compare(version, newest)
+      const isSetup = asset.name.endsWith('-Setup.exe')
+      const selectedIsSetup = Boolean(selected?.url.endsWith('-Setup.exe'))
+      if (order < 0 || (order === 0 && (!isSetup || selectedIsSetup))) continue
       newest = version
       selected = { version: match[1], url }
     }
@@ -74,17 +78,20 @@ function runCommand(command, args) {
 }
 
 async function downloadAndApply(window, update) {
+  const isInstaller = update.url.endsWith('-Setup.exe')
   const exe = app.getPath('exe')
   const installDir = path.dirname(exe)
-  try {
-    await fs.access(installDir, fsConstants.W_OK)
-  } catch {
-    await shell.openExternal(update.url)
-    return
+  if (!isInstaller) {
+    try {
+      await fs.access(installDir, fsConstants.W_OK)
+    } catch {
+      await shell.openExternal(update.url)
+      return
+    }
   }
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pluckplay-update-'))
-  const archive = path.join(workDir, 'update.zip')
+  const archive = path.join(workDir, isInstaller ? 'PluckPlay-Setup.exe' : 'update.zip')
   const stage = path.join(workDir, 'stage')
   const baseTitle = window.isDestroyed() ? 'PluckPlay' : window.getTitle()
 
@@ -106,6 +113,19 @@ async function downloadAndApply(window, update) {
       }
     })
     await pipeline(reader, createWriteStream(archive))
+
+    if (isInstaller) {
+      if (!window.isDestroyed()) {
+        window.setProgressBar(-1)
+        window.destroy()
+      }
+      const installer = spawn(archive, [
+        '/SILENT', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', '/NORESTART', `/DIR=${installDir}`,
+      ], { detached: true, stdio: 'ignore' })
+      installer.unref()
+      app.exit(0)
+      return
+    }
 
     if (!window.isDestroyed()) {
       window.setProgressBar(2)

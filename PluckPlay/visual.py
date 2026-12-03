@@ -285,7 +285,8 @@ class Action(tk.Canvas):
         base, hover, color = self.PALETTES[variant]
         focus = self.focus_get() == self
         if base or self.amount > .025 or focus:
-            rounded(self, 1, 1, width-1, height-1, 7, fill=mix(base or self['bg'], hover, self.amount),
+            radius = min(getattr(self, 'RADIUS', 7), max(2, (height - 2) // 2))
+            rounded(self, 1, 1, width-1, height-1, radius, fill=mix(base or self['bg'], hover, self.amount),
                     outline=self.FOCUS_COLOR if focus else '')
         if variant == 'tab-selected':
             self.create_line(12, height-2, width-12, height-2, fill=self.FOCUS_COLOR, width=2, capstyle='round')

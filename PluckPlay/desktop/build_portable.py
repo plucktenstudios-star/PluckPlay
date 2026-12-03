@@ -63,7 +63,41 @@ def write_notices(folder):
         f'O código-fonte correspondente está disponível na VideoLAN em\n{origin}/vlc-{VLC_VERSION}.tar.xz\n', encoding='utf-8')
 
 
-def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None, tmdb_key=None):
+def find_iscc():
+    candidates = [
+        Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'Inno Setup 6' / 'ISCC.exe',
+        Path(r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'),
+        Path(r'C:\Program Files\Inno Setup 6\ISCC.exe'),
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    found = shutil.which('ISCC.exe') or shutil.which('iscc')
+    return Path(found) if found else None
+
+
+def make_installer(bundle, output, version, public_tag):
+    iscc = find_iscc()
+    if not iscc:
+        raise FileNotFoundError('Inno Setup 6 (ISCC.exe) não encontrado para gerar o instalador.')
+    iss = DESKTOP / 'installer.iss'
+    icon = PROJECT / 'assets' / 'pluckplay.ico'
+    base_name = f'PluckPlay-{version}{public_tag}-Windows-x64-Setup'
+    setup_path = output / f'{base_name}.exe'
+    subprocess.run([
+        str(iscc),
+        f'/DAppVersion={version}',
+        f'/DSourceDir={bundle}',
+        f'/DOutputDir={output}',
+        f'/DOutputBase={base_name}',
+        f'/DIconFile={icon}',
+        str(iss),
+    ], check=True)
+    setup_path.with_suffix('.sha256').write_text(f'{sha256(setup_path)}  {setup_path.name}\n', encoding='ascii')
+    return setup_path
+
+
+def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None, tmdb_key=None, installer=False):
     package = json.loads((DESKTOP / 'package.json').read_text(encoding='utf-8'))
     version = package['version']
     electron = DESKTOP / 'node_modules/electron/dist'
@@ -128,7 +162,10 @@ def make_portable(work, output, vlc_archive, public=None, public_seed=None, page
             pending.replace(archive)
         finally:
             pending.unlink(missing_ok=True)
-    archive.with_suffix('.sha256').write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii')
+        archive.with_suffix('.sha256').write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii')
+        if installer:
+            setup_path = make_installer(bundle, output, version, edition)
+            print(setup_path, flush=True)
     return archive
 
 
@@ -141,6 +178,7 @@ def main():
     parser.add_argument('--public-seed', type=Path)
     parser.add_argument('--paged-key-file', type=Path)
     parser.add_argument('--tmdb-key-file', type=Path)
+    parser.add_argument('--installer', action='store_true')
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Compile no Windows com Python x64.')
@@ -164,7 +202,7 @@ def main():
                 seed = stream.read(official_catalog.MAX_COMPRESSED + 1)
             if not official_catalog.decode(seed, public.stream_id):
                 parser.error('O catálogo inicial está vazio.')
-    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key, tmdb_key), flush=True)
+    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key, tmdb_key, installer=args.installer), flush=True)
 
 
 if __name__ == '__main__':
