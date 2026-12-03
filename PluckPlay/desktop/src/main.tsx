@@ -11,7 +11,7 @@ import { androidLocalLibrary, type AndroidBridge } from './android-library'
 import { clearSession, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
-import { AVATARS, MAX_PROFILES, avatarById, loadProfiles, saveProfiles, type Profile } from './profiles'
+import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, loadProfiles, saveCloudProfiles, saveProfiles, type Profile } from './profiles'
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
 const parameters = new URLSearchParams(location.search)
@@ -30,7 +30,7 @@ const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/xKzin/IPTV-Brazuk
 const labels: Record<Page, string> = {
   home: 'Início', film: 'Filmes', series: 'Séries', live: 'TV ao vivo', mine: 'Minha lista', search: 'Busca', settings: 'Configurações',
 }
-const tabs: Page[] = ['home', 'film', 'series', 'live']
+const tabs: Page[] = ['home', 'film', 'series']
 const fromQuery = parameters.get('detail')
 
 function Featured({ items, open, play, favorite }: {
@@ -309,11 +309,19 @@ function AuthScreen({ apikey, onSuccess }: { apikey: string; onSuccess: (session
   </motion.main>
 }
 
-function ProfileScreen({ email, profiles, onSelect, onSave }: {
-  email: string; profiles: Profile[]; onSelect: (profile: Profile) => void; onSave: (next: Profile[]) => void
+function ProfileScreen({ email, profiles, loading, onSelect, onSave }: {
+  email: string; profiles: Profile[]; loading?: boolean; onSelect: (profile: Profile) => void; onSave: (next: Profile[]) => void
 }) {
   const [managing, setManaging] = useState(false)
   const [editing, setEditing] = useState<{ id?: string; name: string; avatar: string } | null>(null)
+  const promptedFirst = useRef(false)
+
+  useEffect(() => {
+    if (!loading && profiles.length === 0 && !promptedFirst.current && !editing) {
+      promptedFirst.current = true
+      setEditing({ name: '', avatar: AVATARS[0].id })
+    }
+  }, [loading, profiles.length, editing])
 
   function submitProfile(event: React.FormEvent) {
     event.preventDefault()
@@ -331,7 +339,7 @@ function ProfileScreen({ email, profiles, onSelect, onSave }: {
   return <motion.main className="profile-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .25 }}>
     <section className="profile-wrap">
       <h1>Quem está assistindo?</h1>
-      <p>{email}</p>
+      <p>{loading && profiles.length === 0 ? 'Sincronizando perfis…' : email}</p>
       <div className="profile-grid">
         {profiles.map(profile => {
           const av = avatarById(profile.avatar)
@@ -344,18 +352,18 @@ function ProfileScreen({ email, profiles, onSelect, onSave }: {
             {managing && <span className="profile-edit-badge"><Pencil size={12} style={{ display: 'inline', marginRight: 4 }} />Editar</span>}
           </button>
         })}
-        {profiles.length < MAX_PROFILES && <button className="profile-card" onClick={() => setEditing({ name: '', avatar: AVATARS[profiles.length % AVATARS.length].id })}>
+        {!loading && profiles.length < MAX_PROFILES && <button className="profile-card" onClick={() => setEditing({ name: '', avatar: AVATARS[profiles.length % AVATARS.length].id })}>
           <span className="profile-avatar profile-avatar-add"><Plus size={36} /></span>
-          <span className="profile-name">Novo perfil</span>
+          <span className="profile-name">{profiles.length === 0 ? 'Criar perfil' : 'Novo perfil'}</span>
         </button>}
       </div>
-      <button className="quiet-button" onClick={() => setManaging(value => !value)}>
+      {profiles.length > 0 && <button className="quiet-button" onClick={() => setManaging(value => !value)}>
         {managing ? 'Concluir' : 'Gerenciar perfis'}
-      </button>
+      </button>}
     </section>
     {editing && <div className="link-overlay" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
       <form className="link-form" onSubmit={submitProfile}>
-        <h2 id="profile-dialog-title">{editing.id ? 'Editar perfil' : 'Novo perfil'}</h2>
+        <h2 id="profile-dialog-title">{editing.id ? 'Editar perfil' : 'Criar perfil'}</h2>
         <label htmlFor="profile-name-input">Nome do perfil</label>
         <input id="profile-name-input" maxLength={24} required value={editing.name} placeholder="Ex.: Sala, Kids, João"
           onChange={event => setEditing({ ...editing, name: event.target.value })} autoFocus />
@@ -366,7 +374,7 @@ function ProfileScreen({ email, profiles, onSelect, onSave }: {
             onClick={() => setEditing({ ...editing, avatar: av.id })}>{av.emoji}</button>)}
         </div>
         <div className="flex justify-between gap-2" style={{ marginTop: 8 }}>
-          {editing.id && profiles.length > 1 ? (
+          {editing.id ? (
             <button type="button" className="quiet-button" style={{ color: '#fca5a5' }} onClick={() => {
               onSave(profiles.filter(p => p.id !== editing.id))
               setEditing(null)
@@ -408,6 +416,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false)
   const [session, setSession] = useState<AuthSession | null>(() => loadSession())
   const [profiles, setProfiles] = useState<Profile[]>([])
+  const [profilesLoading, setProfilesLoading] = useState(false)
   const [activeProfile, setActiveProfile] = useState<Profile | null>(null)
   const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
@@ -452,11 +461,32 @@ function App() {
   useEffect(() => {
     if (!session) {
       setProfiles([])
+      setProfilesLoading(false)
       setActiveProfile(null)
       return
     }
-    setProfiles(loadProfiles(session.email))
-  }, [session])
+    const local = loadProfiles(session.email)
+    setProfiles(local)
+    if (!supabaseKey) return
+    let active = true
+    setProfilesLoading(true)
+    void (async () => {
+      const valid = await refreshSession(session, supabaseKey)
+      if (!active || !valid) {
+        if (active) setProfilesLoading(false)
+        return
+      }
+      const cloud = await fetchCloudProfiles(valid.accessToken, supabaseKey, valid.email)
+      if (!active) return
+      if (cloud !== null) {
+        if (cloud.length > 0) setProfiles(cloud)
+        else if (local.length > 0) void saveCloudProfiles(valid.accessToken, supabaseKey, valid.email, local)
+        else setProfiles([])
+      }
+      setProfilesLoading(false)
+    })()
+    return () => { active = false }
+  }, [session, supabaseKey])
 
   useEffect(() => {
     if (!authReady || (supabaseKey && (!session || !activeProfile))) return
@@ -633,10 +663,14 @@ function App() {
     {authReady && supabaseKey && !session ? (
       <AuthScreen apikey={supabaseKey} onSuccess={next => setSession(next)} />
     ) : authReady && supabaseKey && session && !activeProfile ? (
-      <ProfileScreen email={session.email} profiles={profiles} onSelect={profile => setActiveProfile(profile)}
+      <ProfileScreen email={session.email} profiles={profiles} loading={profilesLoading} onSelect={profile => setActiveProfile(profile)}
         onSave={next => {
           saveProfiles(session.email, next)
           setProfiles(next)
+          void (async () => {
+            const valid = await refreshSession(session, supabaseKey)
+            if (valid) await saveCloudProfiles(valid.accessToken, supabaseKey, valid.email, next)
+          })()
         }} />
     ) : !authReady ? null : <>
     <header className={`topbar ${(detail || page === 'home') && !pastHeader ? 'over-art' : ''}`}>
@@ -691,10 +725,9 @@ function App() {
               <Rail name="Para descobrir" items={home.around} open={open} />
               <Rail name="Filmes" items={home.films} open={open} more={() => navigate('film')} />
               <Rail name="Séries" items={home.series} open={open} more={() => navigate('series')} />
-              <Rail name="TV ao vivo" items={home.live ?? []} wide open={open} more={() => navigate('live')} />
               {!!home.genres.length && <section className="frame genre-section">
                 <h2>Explore por categoria</h2><div className="filters">{home.genres.map(entry =>
-                  <button key={entry} onClick={() => navigate(home.films.length ? 'film' : 'live', entry)}>{entry}</button>)}</div>
+                  <button key={entry} onClick={() => navigate('film', entry)}>{entry}</button>)}</div>
               </section>}
             </div>
           </> : <section className="page-start frame"><p className="status-text">{bootstrapping ? 'Preparando o catálogo PluckPlay…' : homeError ? 'Não foi possível abrir o catálogo.' : 'Abrindo catálogo…'}</p>

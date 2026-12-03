@@ -22,7 +22,8 @@ final class TmdbClient {
     private static final Pattern HEX32 = Pattern.compile("[a-fA-F0-9]{32}");
     private static final Pattern JWT = Pattern.compile("[\\w-]+\\.[\\w-]+\\.[\\w-]+");
     private static final Pattern PREFIX = Pattern.compile("^(?i)(?:\\[(?:BR|PT-BR|PT|LAT|MULTI|DUB|LEG|HD|FHD|4K|UHD)\\]\\s*|(?:BR|PT-BR|PT|LAT|MULTI|DUB|LEG|HD|FHD|4K|UHD)\\s*[|:]\\s*)+");
-    private static final Pattern SUFFIX = Pattern.compile("(?i)(?:\\s*[\\[(](?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\\+?)?|DV|DUAL|MULTI|DUBLADO|LEGENDADO|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|x26[45]|HEVC|MKV|MP4|AVI|L|LEG|DUB)[\\])]\\s*|\\s+(?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|DUBLADO|LEGENDADO|LEG|DUB))$");
+    private static final Pattern SUFFIX = Pattern.compile("(?i)(?:\\s*[\\[(](?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\\+?)?|DV|DUAL|MULTI|DUBLADO|LEGENDADO|LAN[CÇ]AMENTO|CAM|HDCAM|TS|HDTS|TC|NACIONAL|EXTENDED|UNRATED|IMAX|3D|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|x26[45]|HEVC|MKV|MP4|AVI|L|LEG|DUB)[\\])]\\s*|\\s+(?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|DUBLADO|LEGENDADO|LAN[CÇ]AMENTO|LEG|DUB))$");
+    private static final Pattern EXTRA_BRACKET_TAG = Pattern.compile("\\s*\\[(?!(?:18|19|20)\\d{2}\\])[^\\[\\]]{2,28}\\]\\s*$");
     private static final Pattern YEAR = Pattern.compile("(?:\\s*[\\[(](18\\d{2}|19\\d{2}|20\\d{2})[\\])]\\s*|\\s+(18\\d{2}|19\\d{2}|20\\d{2}))$");
 
     static String validate(String raw) throws IOException {
@@ -41,8 +42,13 @@ final class TmdbClient {
         if (prefix.find()) title = title.substring(prefix.end()).trim();
         for (int i = 0; i < 6; i++) {
             Matcher suffix = SUFFIX.matcher(title);
-            if (!suffix.find()) break;
-            title = title.substring(0, suffix.start()).replaceAll("[\\s._|-]+$", "").trim();
+            if (suffix.find()) {
+                title = title.substring(0, suffix.start()).replaceAll("[\\s._|-]+$", "").trim();
+                continue;
+            }
+            Matcher extra = EXTRA_BRACKET_TAG.matcher(title);
+            if (!extra.find()) break;
+            title = title.substring(0, extra.start()).replaceAll("[\\s._|-]+$", "").trim();
         }
         String year = "";
         Matcher yearMatch = YEAR.matcher(title);

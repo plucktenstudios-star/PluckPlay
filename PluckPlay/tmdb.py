@@ -20,8 +20,9 @@ CREDENTIAL_PREF = 'tmdb_credential'
 POSTER_PATH = re.compile(r'/[\w-]+\.(?:jpg|jpeg|png|webp)', re.ASCII | re.I)
 TAGS = r'BR|PT-BR|PT|LAT|MULTI|DUB|LEG|HD|FHD|4K|UHD'
 PREFIX = re.compile(r'^(?:(?:\[(?:' + TAGS + r')\]\s*|(?:' + TAGS + r')\s*[|:]\s*))+', re.I)
-QUALITY = r'2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\+?)?|DV|DOLBY\s+VISION|HYBRID|DUAL(?:\s+ÁUDIO)?|MULTI|DUBLADO|LEGENDADO|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|REMUX|x26[45]|HEVC|AVC|MKV|MP4|AVI'
+QUALITY = r"2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\+?)?|DV|DOLBY\s+VISION|HYBRID|DUAL(?:\s+ÁUDIO)?|MULTI|DUBLADO|LEGENDADO|LAN[CÇ]AMENTO|CAM|HDCAM|TS|HDTS|TC|NACIONAL|EXTENDED|UNRATED|DIRECTOR'?S?\s*CUT|IMAX|3D|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|REMUX|x26[45]|HEVC|AVC|MKV|MP4|AVI"
 SUFFIX = re.compile(r'(?i)(?:\s*[\[(](' + QUALITY + r'|L|LEG|DUB)[\])]\s*|[\s._|/-]+(' + QUALITY + r'))$')
+EXTRA_BRACKET_TAG = re.compile(r'\s*\[(?!(?:18|19|20)\d{2}\])[^\[\]]{2,28}\]\s*$')
 YEAR = re.compile(r'(?:\s*[\[(](18\d{2}|19\d{2}|20\d{2})[\])]\s*|[\s._-]+(18\d{2}|19\d{2}|20\d{2}))$')
 
 
@@ -104,10 +105,14 @@ def split_editions(raw):
         title = title[prefix.end():]
     for _ in range(8):
         match = SUFFIX.search(title)
-        if not match:
+        if match:
+            tags.append(match[1] or match[2])
+            title = title[:match.start()].rstrip(' ._-|')
+            continue
+        extra = EXTRA_BRACKET_TAG.search(title)
+        if not extra:
             break
-        tags.append(match[1] or match[2])
-        title = title[:match.start()].rstrip(' ._-|')
+        title = title[:extra.start()].rstrip(' ._-|')
     return title, tuple(tag.upper() for tag in tags)
 
 

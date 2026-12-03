@@ -29,28 +29,72 @@ export function avatarById(id: string): ProfileAvatar {
   return AVATARS.find(item => item.id === id) ?? AVATARS[0]
 }
 
+const SUPABASE_ORIGIN = 'https://owslvysogpudchvhrafh.supabase.co'
+
 function storageKey(email: string) {
   return `pluckplay-profiles:${(email || 'local').toLowerCase()}`
+}
+
+function sanitizeProfiles(list: unknown): Profile[] {
+  if (!Array.isArray(list)) return []
+  return list
+    .slice(0, MAX_PROFILES)
+    .filter((p): p is Profile => Boolean(p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.avatar === 'string' && p.name.trim()))
+    .map(p => ({ id: p.id, name: p.name.trim().slice(0, 24), avatar: p.avatar }))
 }
 
 export function loadProfiles(email: string): Profile[] {
   try {
     const raw = localStorage.getItem(storageKey(email))
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.slice(0, MAX_PROFILES).filter(p => p && typeof p.id === 'string' && typeof p.name === 'string')
-      }
-    }
+    if (raw) return sanitizeProfiles(JSON.parse(raw))
   } catch { /* Ignora cache inválido. */ }
-  const fallbackName = email && email.includes('@') ? email.split('@')[0].slice(0, 18) : 'Principal'
-  const initial: Profile[] = [{ id: 'p1', name: fallbackName || 'Principal', avatar: 'violet' }]
-  saveProfiles(email, initial)
-  return initial
+  return []
 }
 
 export function saveProfiles(email: string, profiles: Profile[]) {
   try {
-    localStorage.setItem(storageKey(email), JSON.stringify(profiles.slice(0, MAX_PROFILES)))
+    localStorage.setItem(storageKey(email), JSON.stringify(sanitizeProfiles(profiles)))
   } catch { /* Ignora erro de disco. */ }
+}
+
+export async function fetchCloudProfiles(accessToken: string, apikey: string, email: string): Promise<Profile[] | null> {
+  if (!accessToken || !apikey) return null
+  try {
+    const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    })
+    if (!response.ok) return null
+    const data = await response.json() as { user_metadata?: { pluckplay_profiles?: unknown } }
+    const raw = data?.user_metadata?.pluckplay_profiles
+    if (!Array.isArray(raw)) return []
+    const cloud = sanitizeProfiles(raw)
+    saveProfiles(email, cloud)
+    return cloud
+  } catch {
+    return null
+  }
+}
+
+export async function saveCloudProfiles(accessToken: string, apikey: string, email: string, profiles: Profile[]): Promise<boolean> {
+  const clean = sanitizeProfiles(profiles)
+  saveProfiles(email, clean)
+  if (!accessToken || !apikey) return false
+  try {
+    const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ data: { pluckplay_profiles: clean } }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
 }
