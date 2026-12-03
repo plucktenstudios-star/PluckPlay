@@ -29,7 +29,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBase}
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\PluckPlay.exe
+UninstallDisplayIcon={app}\resources\app\pluckplay.ico
 UninstallDisplayName=PluckPlay
 Compression=lzma2/fast
 SolidCompression=yes
@@ -50,8 +50,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\PluckPlay"; Filename: "{app}\PluckPlay.exe"
-Name: "{autodesktop}\PluckPlay"; Filename: "{app}\PluckPlay.exe"; Tasks: desktopicon
+Name: "{autoprograms}\PluckPlay"; Filename: "{app}\PluckPlay.exe"; IconFilename: "{app}\resources\app\pluckplay.ico"
+Name: "{autodesktop}\PluckPlay"; Filename: "{app}\PluckPlay.exe"; IconFilename: "{app}\resources\app\pluckplay.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\PluckPlay.exe"; Description: "{cm:LaunchProgram,PluckPlay}"; Flags: nowait postinstall skipifsilent

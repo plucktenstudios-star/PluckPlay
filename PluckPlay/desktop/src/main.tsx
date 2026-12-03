@@ -12,6 +12,7 @@ import { clearSession, loadSession, loginWithPassword, refreshSession, type Auth
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, loadProfiles, saveCloudProfiles, saveProfiles, type Profile } from './profiles'
+import pkg from '../package.json'
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
 const parameters = new URLSearchParams(location.search)
@@ -689,7 +690,7 @@ function App() {
           })}
         </nav>
         <div className="top-actions">
-          <button className="top-action search-action" disabled={!publicReady} onClick={() => navigate('search')} aria-label="Busca universal (Ctrl+K)"><Search size={20} /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+          <button className="top-action search-action" disabled={!publicReady} onClick={() => navigate('search')} aria-label="Buscar"><Search size={18} /><span>Buscar</span></button>
           <button className="top-action" disabled={!publicReady} onClick={() => navigate('mine')} aria-label="Minha lista" aria-current={page === 'mine' ? 'page' : undefined}><Bookmark size={20} /></button>
           {(androidDemo?.checkUpdates || connected?.checkUpdates) && <button className="top-action" onClick={() => {
             if (androidDemo?.checkUpdates) androidDemo.checkUpdates()
@@ -726,10 +727,6 @@ function App() {
               <Rail name="Para descobrir" items={home.around} open={open} />
               <Rail name="Filmes" items={home.films} open={open} more={() => navigate('film')} />
               <Rail name="Séries" items={home.series} open={open} more={() => navigate('series')} />
-              {!!home.genres.length && <section className="frame genre-section">
-                <h2>Explore por categoria</h2><div className="filters">{home.genres.map(entry =>
-                  <button key={entry} onClick={() => navigate('film', entry)}>{entry}</button>)}</div>
-              </section>}
             </div>
           </> : <section className="page-start frame"><p className="status-text">{bootstrapping ? 'Preparando o catálogo PluckPlay…' : homeError ? 'Não foi possível abrir o catálogo.' : 'Abrindo catálogo…'}</p>
             {homeError && !bootstrapping && <button className="quiet-button" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button>}</section>}
@@ -740,7 +737,10 @@ function App() {
                 {currentAvatar?.emoji ?? <User size={28} />}
               </span>
               <div>
-                <h1>{activeProfile?.name ?? 'Meu Perfil'}</h1>
+                <div className="settings-hero-title">
+                  <h1>{activeProfile?.name ?? 'Meu Perfil'}</h1>
+                  <span className="settings-version-pill">v{androidDemo?.version?.() || pkg.version}</span>
+                </div>
                 <p>{session?.email ?? 'Biblioteca local'}</p>
               </div>
             </div>
@@ -759,40 +759,52 @@ function App() {
             </div>
           </div>
 
-          <h2 className="settings-section-title">Catálogo e listas</h2>
+          <div className="settings-stats">
+            <div className="settings-stat">
+              <strong>{home?.watching.length ?? 0} em andamento</strong>
+              <span>Continue assistindo</span>
+            </div>
+            <div className="settings-stat">
+              <strong>{profiles.length || 1} de {MAX_PROFILES} perfis</strong>
+              <span>Sincronizados na conta</span>
+            </div>
+            <div className="settings-stat">
+              <strong>{androidDemo?.isLiteMode?.() ? 'Modo leve TV' : androidLocal ? 'Android / TV' : 'Windows + VLC'}</strong>
+              <span>Plataforma e player</span>
+            </div>
+          </div>
+
+          <h2 className="settings-section-title">Sua biblioteca</h2>
           <div className="settings-cards">
-            <button className="settings-card" disabled={busy} onClick={() => perform(() => {
-              localStorage.removeItem('pluckplay-cleared')
-              return api.importUrl(DEFAULT_CATALOG_URL)
-            })}><span className="settings-card-icon"><Play size={20} /></span><span className="settings-card-body"><strong>Atualizar catálogo PluckPlay</strong><small>Carregue ou atualize os canais do PluckPlay.</small></span></button>
+            <button className="settings-card" disabled={busy} aria-busy={syncing} onClick={syncCatalog}>
+              <span className="settings-card-icon"><RefreshCw size={20} className={syncing ? 'motion-safe:animate-spin' : undefined} /></span>
+              <span className="settings-card-body"><strong>Sincronizar catálogo</strong><small>{syncStatus || 'Atualize filmes, séries e listas salvas.'}</small></span>
+            </button>
             <button className="settings-card" disabled={busy} onClick={() => perform(() => {
               localStorage.removeItem('pluckplay-cleared')
               return api.importPlaylist()
             })}><span className="settings-card-icon"><FolderOpen size={20} /></span><span className="settings-card-body"><strong>Importar arquivo M3U</strong><small>Selecione uma playlist M3U ou M3U8 local.</small></span></button>
             <button className="settings-card" disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}>
-              <span className="settings-card-icon"><Link size={20} /></span><span className="settings-card-body"><strong>Importar por link</strong><small>Adicione uma playlist via endereço HTTP/HTTPS.</small></span></button>
+              <span className="settings-card-icon"><Link size={20} /></span><span className="settings-card-body"><strong>Adicionar por link</strong><small>Importe uma playlist via endereço HTTP/HTTPS.</small></span></button>
             {androidDemo?.startQrImport && <button className="settings-card" disabled={busy} onClick={() => {
               const url = androidDemo.startQrImport?.() || ''
               if (url) setQrUrl(url)
             }}><span className="settings-card-icon"><QrCode size={20} /></span><span className="settings-card-body"><strong>Enviar pelo celular (QR Code)</strong><small>Envie links ou arquivos na mesma rede Wi-Fi.</small></span></button>}
-            <button className="settings-card" disabled={busy} aria-busy={syncing} onClick={syncCatalog}>
-              <span className="settings-card-icon"><RefreshCw size={20} className={syncing ? 'motion-safe:animate-spin' : undefined} /></span>
-              <span className="settings-card-body"><strong>{androidLocal ? 'Sincronizar links salvos' : 'Sincronizar catálogo oficial'}</strong><small>{syncStatus || (androidLocal ? 'Atualize as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.')}</small></span>
-            </button>
           </div>
 
-          <h2 className="settings-section-title">Reprodução e sistema</h2>
+          <h2 className="settings-section-title">Sistema e conta</h2>
           <div className="settings-cards">
+            {(androidDemo?.checkUpdates || connected?.checkUpdates) && <button className="settings-card" onClick={() => {
+              if (androidDemo?.checkUpdates) androidDemo.checkUpdates()
+              else void connected?.checkUpdates?.().catch(() => notify('Não foi possível consultar as versões agora.'))
+            }}><span className="settings-card-icon"><ArrowDown size={20} /></span><span className="settings-card-body"><strong>Verificar atualizações</strong><small>Versão instalada: {androidDemo?.version?.() || pkg.version}</small></span></button>}
             {!androidLocal && <button className="settings-card" aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
               onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
               <span className="settings-card-icon"><MonitorPlay size={20} /></span><span className="settings-card-body"><strong>Player (VLC)</strong><small>Gerencie o VLC usado na reprodução.</small></span>
             </button>}
-            <button className="settings-card" onClick={() => play('demo')}>
-              <span className="settings-card-icon"><CircleHelp size={20} /></span><span className="settings-card-body"><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span>
+            <button className="settings-card" onClick={() => navigate('mine')}>
+              <span className="settings-card-icon"><Bookmark size={20} /></span><span className="settings-card-body"><strong>Minha lista</strong><small>Acesse seus filmes e séries salvos.</small></span>
             </button>
-            {window.pluck && <button className="settings-card" onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
-              <span className="settings-card-icon">{connected ? <Play size={20} /> : <ArrowLeft size={20} />}</span><span className="settings-card-body"><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong><small>Alterne entre biblioteca e demonstração.</small></span>
-            </button>}
             {androidLocal && <button className="settings-card settings-card-danger" disabled={busy} onClick={() => perform(() => {
               localStorage.setItem('pluckplay-cleared', '1')
               return androidLocal.clear()
@@ -801,16 +813,20 @@ function App() {
           {showPlaybackSettings && <PlaybackPreferences />}
         </section> : <section className="page-start frame browse">
           <h1>{labels[page]}</h1>
-          {page === 'search' && <label className="search-box"><Search size={23} /><input ref={search} value={term}
-            onChange={event => setTerm(event.target.value)} aria-label="Buscar filmes, séries e canais" placeholder="Encontre filmes, séries e canais" />
+          {page === 'search' && <label className="search-box"><Search size={20} /><input ref={search} value={term}
+            onChange={event => setTerm(event.target.value)} aria-label="Buscar filmes e séries" placeholder="Digite o nome de um filme ou série…" />
             {term && <button className="top-action" aria-label="Limpar busca" onClick={() => { setTerm(''); search.current?.focus() }}><X size={19} /></button>}
           </label>}
-          {kind && !!sourceGenres.length && <div className="filters" aria-label="Categorias">
-            <button aria-pressed={!genre} onClick={() => setGenre('')}>Todos</button>
-            {sourceGenres.map(entry => <button key={entry} aria-pressed={entry === genre} onClick={() => setGenre(entry)}>{entry}</button>)}
-          </div>}
-          {page === 'search' && !queryTerm ? <p className="status-text search-empty"><ArrowDown size={19} /> Digite o nome de um título para pesquisar.</p> :
-            <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />}
+          {page === 'search' && !queryTerm ? (
+            home && (home.around.length || home.films.length) ? (
+              <div className="search-suggestions">
+                <Rail name="Sugestões para você" items={home.around.length ? home.around : home.films} open={open} />
+                {home.series.length > 0 && <Rail name="Séries em destaque" items={home.series} open={open} />}
+              </div>
+            ) : <p className="status-text search-empty"><ArrowDown size={19} /> Digite o nome de um título para pesquisar.</p>
+          ) : (
+            <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />
+          )}
         </section>}
       </motion.div>
       </div>

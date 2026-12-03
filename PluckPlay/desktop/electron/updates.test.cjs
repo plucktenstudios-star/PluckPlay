@@ -27,3 +27,9 @@ test('ignores drafts and mismatched download URLs, and orders preview numbers nu
     release('v2.0.0-preview.10', ['PluckPlay-2.0.0-preview.10-Windows-x64.zip'])]
   assert.equal(selectUpdate(releases, '2.0.0-preview.7', false).version, '2.0.0-preview.10')
 })
+
+test('prefers Setup.exe over zip for newer releases and ignores already-installed Setup.exe', () => {
+  const releases = [release('v2.0.21', ['PluckPlay-2.0.21-Windows-x64.zip', 'PluckPlay-2.0.21-Windows-x64-Setup.exe'])]
+  assert.equal(selectUpdate(releases, '2.0.20', false).url, `${base}v2.0.21/PluckPlay-2.0.21-Windows-x64-Setup.exe`)
+  assert.equal(selectUpdate(releases, '2.0.21', false), null)
+})

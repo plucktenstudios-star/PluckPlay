@@ -41,7 +41,7 @@ function selectUpdate(releases, installed, publicMode) {
       if (!match || Boolean(match[2]) !== publicMode) continue
       const version = parseVersion(match[1])
       const url = `${download}${tag}/${asset.name}`
-      if (!version || asset.browser_download_url !== url) continue
+      if (!version || compare(version, current) <= 0 || asset.browser_download_url !== url) continue
       const order = compare(version, newest)
       const isSetup = asset.name.endsWith('-Setup.exe')
       const selectedIsSetup = Boolean(selected?.url.endsWith('-Setup.exe'))

@@ -48,7 +48,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
     }
 
     private LocalLibrary(Context context) {
-        super(context, "library.db", null, 3);
+        super(context, "library.db", null, 4);
         this.appContext = context.getApplicationContext();
         setWriteAheadLoggingEnabled(true);
     }
@@ -59,10 +59,11 @@ final class LocalLibrary extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE shows (id INTEGER PRIMARY KEY, playlist INTEGER NOT NULL, title TEXT NOT NULL, norm TEXT NOT NULL," +
             " grp TEXT NOT NULL, logo TEXT NOT NULL, gen INTEGER NOT NULL, UNIQUE(playlist, norm, grp))");
         db.execSQL("CREATE TABLE media (id INTEGER PRIMARY KEY, playlist INTEGER NOT NULL, title TEXT NOT NULL, norm TEXT NOT NULL," +
-            " grp TEXT NOT NULL, kind INTEGER NOT NULL, show INTEGER NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL," +
+            " film_key TEXT NOT NULL DEFAULT '', grp TEXT NOT NULL, kind INTEGER NOT NULL, show INTEGER NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL," +
             " url TEXT NOT NULL, logo TEXT NOT NULL, agent TEXT NOT NULL, referrer TEXT NOT NULL, gen INTEGER NOT NULL," +
             " UNIQUE(playlist, url))");
         db.execSQL("CREATE INDEX media_kind ON media(kind, id)");
+        db.execSQL("CREATE INDEX media_film_key ON media(kind, film_key, id)");
         db.execSQL("CREATE INDEX media_group ON media(kind, grp, id)");
         db.execSQL("CREATE INDEX media_show ON media(show, season, episode, id)");
         db.execSQL("CREATE INDEX shows_group ON shows(grp, id)");
@@ -79,6 +80,30 @@ final class LocalLibrary extends SQLiteOpenHelper {
         }
         if (from < 3) {
             db.execSQL("CREATE TABLE IF NOT EXISTS media_genres (cache_key TEXT NOT NULL, genre TEXT NOT NULL, PRIMARY KEY(cache_key, genre))");
+        }
+        if (from < 4) {
+            db.execSQL("ALTER TABLE media ADD COLUMN film_key TEXT NOT NULL DEFAULT ''");
+            db.execSQL("CREATE INDEX IF NOT EXISTS media_film_key ON media(kind, film_key, id)");
+            backfillFilmKeys(db);
+        }
+    }
+
+    private static void backfillFilmKeys(SQLiteDatabase db) {
+        SQLiteStatement update = db.compileStatement("UPDATE media SET film_key=? WHERE id=?");
+        Cursor cursor = db.rawQuery("SELECT id, title FROM media WHERE kind=1 AND film_key=''", null);
+        db.beginTransaction();
+        try {
+            while (cursor.moveToNext()) {
+                String clean = TmdbClient.cleanQuery(cursor.getString(1))[0];
+                update.bindString(1, fold(clean));
+                update.bindLong(2, cursor.getLong(0));
+                update.executeUpdateDelete();
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+            cursor.close();
+            update.close();
         }
     }
 
@@ -156,9 +181,9 @@ final class LocalLibrary extends SQLiteOpenHelper {
             }
         } finally { existing.close(); }
 
-        SQLiteStatement insertMedia = db.compileStatement("INSERT OR IGNORE INTO media (playlist,title,norm,grp,kind,show,season,episode,url,logo,agent,referrer,gen)" +
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
-        SQLiteStatement updateMedia = db.compileStatement("UPDATE media SET title=?,norm=?,grp=?,kind=?,show=?,season=?,episode=?,logo=?,agent=?,referrer=?,gen=?" +
+        SQLiteStatement insertMedia = db.compileStatement("INSERT OR IGNORE INTO media (playlist,title,norm,film_key,grp,kind,show,season,episode,url,logo,agent,referrer,gen)" +
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        SQLiteStatement updateMedia = db.compileStatement("UPDATE media SET title=?,norm=?,film_key=?,grp=?,kind=?,show=?,season=?,episode=?,logo=?,agent=?,referrer=?,gen=?" +
             " WHERE playlist=? AND url=?");
         SQLiteStatement insertShow = db.compileStatement("INSERT OR IGNORE INTO shows (playlist,title,norm,grp,logo,gen) VALUES (?,?,?,?,?,?)");
         SQLiteStatement findShow = db.compileStatement("SELECT id FROM shows WHERE playlist=? AND norm=? AND grp=?");
@@ -230,17 +255,18 @@ final class LocalLibrary extends SQLiteOpenHelper {
                         } else if (kind == FILM) result.films++;
                         else result.live++;
                         String norm = fold(label);
-                        updateMedia.bindString(1, label); updateMedia.bindString(2, norm); updateMedia.bindString(3, group);
-                        updateMedia.bindLong(4, kind); updateMedia.bindLong(5, show); updateMedia.bindLong(6, season);
-                        updateMedia.bindLong(7, episode); updateMedia.bindString(8, logo); updateMedia.bindString(9, agent);
-                        updateMedia.bindString(10, referrer); updateMedia.bindLong(11, generation); updateMedia.bindLong(12, playlist);
-                        updateMedia.bindString(13, url);
+                        String filmKey = kind == FILM ? fold(TmdbClient.cleanQuery(label)[0]) : "";
+                        updateMedia.bindString(1, label); updateMedia.bindString(2, norm); updateMedia.bindString(3, filmKey); updateMedia.bindString(4, group);
+                        updateMedia.bindLong(5, kind); updateMedia.bindLong(6, show); updateMedia.bindLong(7, season);
+                        updateMedia.bindLong(8, episode); updateMedia.bindString(9, logo); updateMedia.bindString(10, agent);
+                        updateMedia.bindString(11, referrer); updateMedia.bindLong(12, generation); updateMedia.bindLong(13, playlist);
+                        updateMedia.bindString(14, url);
                         if (updateMedia.executeUpdateDelete() == 0) {
-                            insertMedia.bindLong(1, playlist); insertMedia.bindString(2, label); insertMedia.bindString(3, norm);
-                            insertMedia.bindString(4, group); insertMedia.bindLong(5, kind); insertMedia.bindLong(6, show);
-                            insertMedia.bindLong(7, season); insertMedia.bindLong(8, episode); insertMedia.bindString(9, url);
-                            insertMedia.bindString(10, logo); insertMedia.bindString(11, agent); insertMedia.bindString(12, referrer);
-                            insertMedia.bindLong(13, generation);
+                            insertMedia.bindLong(1, playlist); insertMedia.bindString(2, label); insertMedia.bindString(3, norm); insertMedia.bindString(4, filmKey);
+                            insertMedia.bindString(5, group); insertMedia.bindLong(6, kind); insertMedia.bindLong(7, show);
+                            insertMedia.bindLong(8, season); insertMedia.bindLong(9, episode); insertMedia.bindString(10, url);
+                            insertMedia.bindString(11, logo); insertMedia.bindString(12, agent); insertMedia.bindString(13, referrer);
+                            insertMedia.bindLong(14, generation);
                             insertMedia.executeInsert();
                         }
                         count++;
@@ -471,7 +497,8 @@ final class LocalLibrary extends SQLiteOpenHelper {
     private JSONObject home() throws JSONException {
         SQLiteDatabase db = getReadableDatabase();
         JSONObject home = new JSONObject();
-        JSONArray films = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 ORDER BY id DESC LIMIT 18");
+        JSONArray films = cards(db, "SELECT 'm'||min(id), min(title), 1, max(logo), min(grp) FROM media WHERE kind=1" +
+            " GROUP BY CASE WHEN film_key<>'' THEN film_key ELSE 'id:'||id END ORDER BY max(id) DESC LIMIT 18");
         JSONArray series = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows ORDER BY id DESC LIMIT 12");
         JSONArray live = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 ORDER BY logo='' ASC, id LIMIT 12");
         JSONArray features = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 AND logo<>'' ORDER BY id DESC LIMIT 5");
@@ -561,7 +588,9 @@ final class LocalLibrary extends SQLiteOpenHelper {
             mediaWhere.append(" AND ('m'||m.id) IN (SELECT ref FROM favorites)");
             showWhere.append(" AND ('s'||s.id) IN (SELECT ref FROM favorites)");
         }
-        String media = "SELECT 'm'||m.id AS ref, m.title, m.kind, m.logo, m.grp, m.norm, m.id AS ord FROM media m" + mediaWhere;
+        String media = "SELECT 'm'||min(m.id) AS ref, min(m.title) AS title, m.kind, max(m.logo) AS logo, min(m.grp) AS grp," +
+            " CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE m.norm END AS norm, max(m.id) AS ord FROM media m" + mediaWhere +
+            " GROUP BY CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE 'id:'||m.id END";
         String shows = "SELECT 's'||s.id AS ref, s.title, 2 AS kind, s.logo, s.grp, s.norm, s.id AS ord FROM shows s" + showWhere;
         boolean searching = terms.length > 0 && !terms[0].isEmpty();
         String order = searching ? " ORDER BY length(norm), norm" : " ORDER BY ord DESC";
@@ -642,13 +671,46 @@ final class LocalLibrary extends SQLiteOpenHelper {
             } finally { resume.close(); }
         } else {
             long id = number(ref, 'm');
-            Cursor cursor = db.rawQuery("SELECT title, kind, logo, grp FROM media WHERE id=?", new String[]{String.valueOf(id)});
+            Cursor cursor = db.rawQuery("SELECT title, kind, logo, grp, film_key FROM media WHERE id=?", new String[]{String.valueOf(id)});
+            String filmKey = "";
+            int mediaKind = FILM;
+            String rawTitle = "";
             try {
                 if (!cursor.moveToFirst()) throw new IOException("Título indisponível.");
-                title = card(db, ref, cursor.getString(0), cursor.getInt(1), cursor.getString(2), cursor.getString(3));
-                related = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=? AND grp=? AND id<>? ORDER BY id DESC LIMIT 12",
-                    String.valueOf(cursor.getInt(1)), cursor.getString(3), String.valueOf(id));
+                rawTitle = cursor.getString(0);
+                mediaKind = cursor.getInt(1);
+                title = card(db, ref, rawTitle, mediaKind, cursor.getString(2), cursor.getString(3));
+                filmKey = cursor.getString(4);
+                related = cards(db, "SELECT 'm'||min(id), min(title), kind, max(logo), min(grp) FROM media WHERE kind=? AND grp=? AND id<>?" +
+                    " GROUP BY CASE WHEN kind=1 AND film_key<>'' THEN film_key ELSE 'id:'||id END ORDER BY max(id) DESC LIMIT 12",
+                    String.valueOf(mediaKind), cursor.getString(3), String.valueOf(id));
             } finally { cursor.close(); }
+            if (mediaKind == FILM && filmKey != null && !filmKey.isEmpty()) {
+                Cursor eds = db.rawQuery("SELECT m.id, m.title, p.position, p.duration FROM media m LEFT JOIN progress p ON p.media=m.id" +
+                    " WHERE m.kind=1 AND m.film_key=? ORDER BY m.id", new String[]{filmKey});
+                JSONArray versions = new JSONArray();
+                try {
+                    while (eds.moveToNext()) {
+                        JSONObject v = new JSONObject();
+                        long vId = eds.getLong(0);
+                        String vTitle = eds.getString(1);
+                        v.put("id", "m" + vId);
+                        v.put("title", vTitle);
+                        v.put("labels", versionLabels(vTitle));
+                        if (!eds.isNull(3) && eds.getLong(3) > 0 && eds.getLong(2) < eds.getLong(3) * 0.95) {
+                            v.put("resume", true);
+                            title.put("resumeId", "m" + vId);
+                        }
+                        versions.put(v);
+                    }
+                } finally { eds.close(); }
+                if (versions.length() > 1) {
+                    detail.put("versions", versions);
+                    title.put("versionCount", versions.length());
+                    String cleanTitle = TmdbClient.cleanQuery(rawTitle)[0];
+                    if (!cleanTitle.isEmpty()) title.put("title", cleanTitle);
+                }
+            }
             Cursor resume = db.rawQuery("SELECT position, duration FROM progress WHERE media=?", new String[]{String.valueOf(id)});
             try {
                 if (resume.moveToFirst() && resume.getLong(1) > 0 && resume.getLong(0) < resume.getLong(1) * 0.95) {
@@ -661,6 +723,24 @@ final class LocalLibrary extends SQLiteOpenHelper {
         detail.put("seasons", seasons);
         detail.put("related", related);
         return detail;
+    }
+
+    private static JSONArray versionLabels(String rawTitle) {
+        String upper = rawTitle == null ? "" : rawTitle.toUpperCase(Locale.ROOT);
+        JSONArray labels = new JSONArray();
+        if (upper.contains("4K") || upper.contains("UHD") || upper.contains("2160P")) labels.put("4K");
+        else if (upper.contains("1080P") || upper.contains("FHD")) labels.put("1080p");
+        else if (upper.contains("720P") || upper.contains("[HD]") || upper.contains("(HD)")) labels.put("720p");
+        else if (upper.contains("480P") || upper.contains("[SD]") || upper.contains("(SD)")) labels.put("480p");
+        if (upper.contains("DOLBY VISION") || upper.contains("[DV]") || upper.contains("(DV)")) labels.put("Dolby Vision");
+        else if (upper.contains("HDR10+")) labels.put("HDR10+");
+        else if (upper.contains("HDR10")) labels.put("HDR10");
+        else if (upper.contains("HDR")) labels.put("HDR");
+        if (upper.contains("[L]") || upper.contains("(L)") || upper.contains("LEGENDADO") || upper.contains("[LEG]") || upper.contains("(LEG)")) labels.put("Legendado");
+        else if (upper.contains("DUBLADO") || upper.contains("[DUB]") || upper.contains("(DUB)")) labels.put("Dublado");
+        else if (upper.contains("DUAL") || upper.contains("MULTI")) labels.put("Áudio duplo");
+        if (labels.length() == 0) labels.put("Padrão");
+        return labels;
     }
 
     private JSONObject episodes(String ref, int season, int offset) throws JSONException, IOException {
