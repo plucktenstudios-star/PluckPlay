@@ -16,7 +16,7 @@ final class PreviewUpdates {
     private static final String REPOSITORY = "plucktenstudios-star/PluckPlay";
     private static final String API = "https://api.github.com/repos/" + REPOSITORY + "/releases?per_page=15";
     private static final String DOWNLOAD = "https://github.com/" + REPOSITORY + "/releases/download/";
-    private static final Pattern APK = Pattern.compile("PluckPlay-Android-Preview-([1-9][0-9]{0,7})\\.apk");
+    private static final Pattern APK = Pattern.compile("PluckPlay-Android-(?:Preview-([1-9][0-9]{0,7})|([0-9]{1,3})\\.([0-9]{1,2})\\.([0-9]{1,2}))\\.apk");
 
     static final class Release {
         final long version;
@@ -66,7 +66,9 @@ final class PreviewUpdates {
                 if (!match.matches()) continue;
                 String url = DOWNLOAD + tag + "/" + name;
                 if (!url.equals(asset.optString("browser_download_url"))) continue;
-                long version = Long.parseLong(match.group(1));
+                long version;
+                if (match.group(1) != null) version = Long.parseLong(match.group(1));
+                else version = Long.parseLong(match.group(2)) * 10_000L + Long.parseLong(match.group(3)) * 100L + Long.parseLong(match.group(4));
                 if (version > installed && (newest == null || version > newest.version)) newest = new Release(version, url);
             }
         }

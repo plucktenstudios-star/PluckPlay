@@ -42,7 +42,7 @@ final class Updater {
 
     void offer(PreviewUpdates.Release release) {
         new AlertDialog.Builder(activity).setTitle("Atualização disponível")
-            .setMessage("A Preview " + release.version + " do PluckPlay está pronta. Seus favoritos, playlists e histórico continuam salvos.")
+            .setMessage("Uma nova versão do PluckPlay está pronta. Seus favoritos, playlists e histórico continuam salvos.")
             .setNegativeButton("Mais tarde", null)
             .setPositiveButton("Atualizar agora", (dialog, which) -> download(release)).show();
     }

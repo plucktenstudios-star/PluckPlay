@@ -48,7 +48,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
     }
 
     private LocalLibrary(Context context) {
-        super(context, "library.db", null, 2);
+        super(context, "library.db", null, 3);
         this.appContext = context.getApplicationContext();
         setWriteAheadLoggingEnabled(true);
     }
@@ -70,11 +70,15 @@ final class LocalLibrary extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE progress (media INTEGER PRIMARY KEY, position INTEGER NOT NULL, duration INTEGER NOT NULL," +
             " updated INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE tmdb_cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, full INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE media_genres (cache_key TEXT NOT NULL, genre TEXT NOT NULL, PRIMARY KEY(cache_key, genre))");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
         if (from < 2) {
             db.execSQL("CREATE TABLE IF NOT EXISTS tmdb_cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, full INTEGER NOT NULL DEFAULT 0)");
+        }
+        if (from < 3) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS media_genres (cache_key TEXT NOT NULL, genre TEXT NOT NULL, PRIMARY KEY(cache_key, genre))");
         }
     }
 
@@ -381,11 +385,24 @@ final class LocalLibrary extends SQLiteOpenHelper {
         boolean hasFull = data.optBoolean("_full", false);
         data.remove("_full");
         if (data.length() > 0) {
+            SQLiteDatabase writable = getWritableDatabase();
             ContentValues values = new ContentValues();
             values.put("cache_key", cacheKey);
             values.put("payload", data.toString());
             values.put("full", hasFull ? 1 : 0);
-            getWritableDatabase().insertWithOnConflict("tmdb_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+            writable.insertWithOnConflict("tmdb_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+            JSONArray genresArray = data.optJSONArray("genres");
+            if (genresArray != null) {
+                for (int i = 0; i < genresArray.length(); i++) {
+                    String g = genresArray.optString(i, "").trim();
+                    if (!g.isEmpty()) {
+                        ContentValues gv = new ContentValues();
+                        gv.put("cache_key", cacheKey);
+                        gv.put("genre", g);
+                        writable.insertWithOnConflict("media_genres", null, gv, SQLiteDatabase.CONFLICT_IGNORE);
+                    }
+                }
+            }
         }
         return data;
     }
@@ -535,8 +552,10 @@ final class LocalLibrary extends SQLiteOpenHelper {
             showWhere.append(" AND s.norm LIKE ?"); showArgs.add("%" + term + "%");
         }
         if (!genre.isEmpty()) {
-            mediaWhere.append(" AND m.grp=?"); mediaArgs.add(genre);
-            showWhere.append(" AND s.grp=?"); showArgs.add(genre);
+            mediaWhere.append(" AND (m.grp=? OR ('m:'||m.norm) IN (SELECT cache_key FROM media_genres WHERE genre=?))");
+            mediaArgs.add(genre); mediaArgs.add(genre);
+            showWhere.append(" AND (s.grp=? OR ('s:'||s.norm) IN (SELECT cache_key FROM media_genres WHERE genre=?))");
+            showArgs.add(genre); showArgs.add(genre);
         }
         if (mine) {
             mediaWhere.append(" AND ('m'||m.id) IN (SELECT ref FROM favorites)");
@@ -563,8 +582,14 @@ final class LocalLibrary extends SQLiteOpenHelper {
 
     private JSONArray genres(String kind) {
         SQLiteDatabase db = getReadableDatabase();
-        String sql = "series".equals(kind) ? "SELECT grp FROM shows WHERE grp<>'' GROUP BY grp ORDER BY grp LIMIT 80"
-            : "SELECT grp FROM media WHERE kind=" + ("live".equals(kind) ? 3 : 1) + " AND grp<>'' GROUP BY grp ORDER BY grp LIMIT 80";
+        String sql;
+        if ("series".equals(kind)) {
+            sql = "SELECT genre FROM media_genres WHERE cache_key LIKE 's:%' UNION SELECT grp FROM shows WHERE grp<>'' ORDER BY 1 LIMIT 80";
+        } else if ("live".equals(kind)) {
+            sql = "SELECT grp FROM media WHERE kind=3 AND grp<>'' GROUP BY grp ORDER BY grp LIMIT 80";
+        } else {
+            sql = "SELECT genre FROM media_genres WHERE cache_key LIKE 'm:%' UNION SELECT grp FROM media WHERE kind=1 AND grp<>'' ORDER BY 1 LIMIT 80";
+        }
         JSONArray values = new JSONArray();
         Cursor cursor = db.rawQuery(sql, null);
         try { while (cursor.moveToNext()) values.put(cursor.getString(0)); } finally { cursor.close(); }

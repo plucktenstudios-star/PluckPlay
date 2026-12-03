@@ -22,8 +22,17 @@ def run(*arguments):
 def build(tools, work, output, catalog_key='', tmdb_proxy_key=''):
     version = json.loads((PROJECT / 'desktop/package.json').read_text(encoding='utf-8'))['version']
     preview = re.fullmatch(r'\d+\.\d+\.\d+-preview\.([1-9]\d{0,5})', version)
-    if not preview or output.name != f'PluckPlay-Android-Preview-{preview[1]}.apk':
-        raise ValueError('Use o número da prévia do PluckPlay no nome do APK.')
+    semver = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', version)
+    if preview:
+        version_code = preview[1]
+        expected_name = f'PluckPlay-Android-Preview-{preview[1]}.apk'
+    elif semver:
+        version_code = str(int(semver[1]) * 10_000 + int(semver[2]) * 100 + int(semver[3]))
+        expected_name = f'PluckPlay-Android-{version}.apk'
+    else:
+        raise ValueError('Versão inválida no package.json.')
+    if output.name != expected_name:
+        raise ValueError(f'Use {expected_name} no nome do APK.')
     for key_value in (catalog_key, tmdb_proxy_key):
         if key_value and not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{15,100}', key_value):
             raise ValueError('A configuração do catálogo aceita somente a chave publicável.')
@@ -72,7 +81,7 @@ def build(tools, work, output, catalog_key='', tmdb_proxy_key=''):
             folder.mkdir()
         unsigned = stage / 'unsigned.apk'
         run(bin_path / 'aapt2.exe', 'link', '-I', platform, '--manifest', ANDROID / 'AndroidManifest.xml',
-            '--min-sdk-version', '26', '--target-sdk-version', '35', '--version-code', preview[1],
+            '--min-sdk-version', '26', '--target-sdk-version', '35', '--version-code', version_code,
             '--version-name', version, '--java', generated, '-A', assets, '-o', unsigned, compiled)
         java_api = f'{platform};{bin_path / "core-lambda-stubs.jar"}'
         run(jdk / 'bin/javac.exe', '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-bootclasspath', java_api,

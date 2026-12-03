@@ -4,7 +4,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <application android:allowBackup="false" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network" android:theme="@style/PluckTheme"
-        android:label="PluckPlay Teste" android:icon="@drawable/icon" android:banner="@drawable/banner">
+        android:label="PluckPlay" android:icon="@drawable/icon" android:banner="@drawable/banner">
         <activity android:name=".Player" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
         <activity android:name=".Library" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
             <intent-filter>

@@ -41,7 +41,7 @@ h1,h2,.brand{font-family:var(--display)}
 .tabs{display:flex;align-self:stretch;gap:32px}
 .tabs button{background:none;position:relative;font-size:15px;color:#b9b5c1;font-weight:600;white-space:nowrap;padding:0 3px}
 .tabs button:hover,.tabs button[aria-current],.top-action[aria-current]{color:#fff}
-.tabs button[aria-current]::after{content:"";position:absolute;width:22px;height:2px;left:calc(50% - 11px);bottom:17px;border-radius:4px;background:#af86ff;box-shadow:0 0 10px #7f4be8}
+.tab-indicator{position:absolute;width:24px;height:2.5px;left:calc(50% - 12px);bottom:16px;border-radius:4px;background:#b897ff;box-shadow:0 0 12px #8851f0}
 .top-actions{display:flex;justify-self:end;align-items:center;gap:9px}
 .top-action{height:38px;width:38px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;background:none;color:#dcd8e4;padding:0}
 .top-action:hover,.top-action[aria-current]{background:#ffffff13}

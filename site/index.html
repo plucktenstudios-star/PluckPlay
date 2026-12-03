@@ -376,7 +376,7 @@
       .then(releases => {
         for (const rel of releases) {
           if (rel.draft || !Array.isArray(rel.assets)) continue;
-          const apk = rel.assets.find(a => a.state === 'uploaded' && /^PluckPlay-Android-Preview-\d+\.apk$/.test(a.name));
+          const apk = rel.assets.find(a => a.state === 'uploaded' && /^PluckPlay-Android-.+\.apk$/.test(a.name));
           const win = rel.assets.find(a => a.state === 'uploaded' && /^PluckPlay-.+?-Windows-x64\.zip$/.test(a.name) && !a.name.includes('-Publico-'));
           if (apk || win) {
             applyRelease(rel.tag_name, apk, win);

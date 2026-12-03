@@ -36,6 +36,11 @@ function Featured({ items, open, play, favorite }: {
   items: Title[]; open: (id: string) => void; play: (id: string) => void; favorite: (id: string) => void
 }) {
   const [selected, setSelected] = useState(0)
+  useEffect(() => {
+    if (items.length < 2) return
+    const timer = window.setInterval(() => setSelected(value => (value + 1) % items.length), 7000)
+    return () => clearInterval(timer)
+  }, [items.length, selected])
   const item = items[selected] ?? items[0]
   if (!item) return null
   const step = (by: number) => setSelected((selected + by + items.length) % items.length)
@@ -547,7 +552,13 @@ function App() {
           <span className="brand-mark"><Play fill="currentColor" size={17} strokeWidth={1.6} /></span>Pluck<span>Play</span>
         </button>
         <nav className="tabs" aria-label="Navegação">
-          {tabs.map(target => <button key={target} disabled={!publicReady && target !== 'home'} onClick={() => navigate(target)} aria-current={!detail && target === page ? 'page' : undefined}>{labels[target]}</button>)}
+          {tabs.map(target => {
+            const active = !detail && target === page
+            return <button key={target} disabled={!publicReady && target !== 'home'} onClick={() => navigate(target)} aria-current={active ? 'page' : undefined}>
+              {labels[target]}
+              {active && <motion.span className="tab-indicator" layoutId="tab-indicator" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+            </button>
+          })}
         </nav>
         <div className="top-actions">
           <button className="top-action search-action" disabled={!publicReady} onClick={() => navigate('search')} aria-label="Busca universal (Ctrl+K)"><Search size={20} /><span>Buscar</span><kbd>Ctrl K</kbd></button>
@@ -563,7 +574,7 @@ function App() {
     <main className="screen" ref={content} onScroll={event => setPastHeader(event.currentTarget.scrollTop > 45)}>
       {detail ? <DetailView key={detail.title.id} value={detail} back={back} play={play} open={open} favorite={changeFavorite} />
         : detailPending ? <p className="status-text frame page-start">Carregando detalhes…</p> : null}
-      <div className="retained-layer" inert={!!detail || detailPending}>
+      <motion.div className="retained-layer" key={page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }} inert={!!detail || detailPending}>
       {page === 'home' ? <div>
           {home && !bootstrapping ? <>
             {home.features.length ? <Featured items={home.features} open={open} play={play} favorite={changeFavorite} />
@@ -641,7 +652,7 @@ function App() {
           {page === 'search' && !queryTerm ? <p className="status-text search-empty"><ArrowDown size={19} /> Digite o nome de um título para pesquisar.</p> :
             <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />}
         </section>}
-      </div>
+      </motion.div>
     </main>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 9 }}>{toast}</motion.div>}</AnimatePresence>

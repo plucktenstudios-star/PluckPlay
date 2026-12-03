@@ -118,6 +118,11 @@ class MetadataLookup:
                     encoded = media_details.encode(details)
                     if encoded and encoded != row['tmdb_details']:
                         catalog.set_details(connection, row['id'], row['name'], encoded, details.get('poster', ''))
+                    if details.get('genres'):
+                        with connection:
+                            connection.executemany(
+                                'INSERT OR IGNORE INTO media_tags (media_id, facet, label) VALUES (?, ?, ?)',
+                                [(row['id'], 'genre', g) for g in details['genres'] if isinstance(g, str) and g.strip()])
                     return title_metadata(details)
                 poster = cover_reference(row, details)
                 if self.public and not poster:
@@ -200,11 +205,26 @@ class Library:
         catalog.initialize(db)
         self.conn = catalog.connect(db)
         self.conn.execute('PRAGMA temp_store=MEMORY')
+        self.backfill_genres()
         self.films = FilmIndex(self.conn)
         config = os.environ.get('PLUCKPLAY_PUBLIC_CONFIG')
         self.public = PublicProfile(config) if config else None
         self.series_signature = None
         self.series_version = None
+
+    def backfill_genres(self):
+        rows = self.conn.execute(f"""SELECT id, tmdb_details, official_details FROM media
+            WHERE {ACTIVE} AND kind='Filmes' AND (tmdb_details<>'' OR official_details<>'')""").fetchall()
+        tags = []
+        for row in rows:
+            for field in ('tmdb_details', 'official_details'):
+                if row[field]:
+                    for g in media_details.decode(row[field]).get('genres') or ():
+                        if isinstance(g, str) and g.strip():
+                            tags.append((row['id'], 'genre', g.strip()))
+        if tags:
+            with self.conn:
+                self.conn.executemany('INSERT OR IGNORE INTO media_tags (media_id, facet, label) VALUES (?, ?, ?)', tags)
 
     def prepare_series(self):
         version = self.conn.execute('PRAGMA data_version').fetchone()[0]
@@ -365,7 +385,9 @@ class Library:
         group = next((label for label, value in KINDS.items() if value == kind), '')
         if group == 'Filmes':
             filters = catalog.film_filters(self.conn)
-            return list(dict.fromkeys([*filters['genre'], *filters['studio']]))[:50]
+            groups = [row[0] for row in self.conn.execute(
+                f"SELECT DISTINCT grp FROM media WHERE {ACTIVE} AND kind='Filmes' AND grp<>'' AND lower(grp)<>'filmes' ORDER BY grp COLLATE NOCASE LIMIT 40")]
+            return list(dict.fromkeys([*filters['genre'], *groups, *filters['studio']]))[:50]
         if group:
             return [row[0] for row in self.conn.execute(
                 f'SELECT DISTINCT grp FROM media WHERE {ACTIVE} AND kind=? ORDER BY grp COLLATE NOCASE LIMIT 70', (group,))]
