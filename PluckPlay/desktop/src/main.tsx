@@ -23,6 +23,7 @@ if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
 const api = online ?? androidLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined
+const DEFAULT_CATALOG_URL = 'https://iptv-org.github.io/iptv/index.m3u'
 const labels: Record<Page, string> = {
   home: 'Início', film: 'Filmes', series: 'Séries', live: 'TV ao vivo', mine: 'Minha lista', search: 'Busca', settings: 'Configurações',
 }
@@ -244,6 +245,7 @@ function App() {
   const [syncStatus, setSyncStatus] = useState('')
   const [showPlaybackSettings, setShowPlaybackSettings] = useState(false)
   const [homeError, setHomeError] = useState(false)
+  const [bootstrapping, setBootstrapping] = useState(false)
   const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -251,6 +253,7 @@ function App() {
   const lastFocus = useRef<HTMLElement | null>(null)
   const parentScroll = useRef(0)
   const detailsToken = useRef(0)
+  const autoBootAttempted = useRef(false)
   const kind = page === 'film' || page === 'series' || page === 'live' ? page : undefined
   const query = useMemo(() => ({ kind, term: page === 'search' ? queryTerm : undefined, genre: genre || undefined, mine: page === 'mine' }), [kind, page, queryTerm, genre])
   const notify = useCallback((message: string) => setToast(message), [])
@@ -262,7 +265,20 @@ function App() {
       publicBoot ??= connected.bootstrap().catch(error => { publicBoot = undefined; throw error })
     }
     (publicBoot ?? Promise.resolve()).then(() => api.home())
-      .then(data => { if (current) { setHome(data); setPublicReady(true) } })
+      .then(data => {
+        if (!current) return
+        setHome(data)
+        setPublicReady(true)
+        const empty = !data.features.length && !data.watching.length && !data.around.length && !data.films.length && !data.series.length && !(data.live?.length)
+        if (empty && !publicMode && (androidLocal || connected) && !autoBootAttempted.current && !localStorage.getItem('pluckplay-cleared')) {
+          autoBootAttempted.current = true
+          setBootstrapping(true)
+          void api.importUrl(DEFAULT_CATALOG_URL)
+            .then(() => { if (current) setRevision(value => value + 1) })
+            .catch(() => { if (current) notify('Não foi possível carregar o catálogo PluckPlay agora.') })
+            .finally(() => { if (current) setBootstrapping(false) })
+        }
+      })
       .catch(() => { if (current) setHomeError(true) })
     return () => { current = false }
   }, [revision])
@@ -419,16 +435,16 @@ function App() {
         : detailPending ? <p className="status-text frame page-start">Carregando detalhes…</p> : null}
       <div className="retained-layer" inert={!!detail || detailPending}>
       {page === 'home' ? <div>
-          {home ? <>
+          {home && !bootstrapping ? <>
             {home.features.length ? <Featured items={home.features} open={open} play={play} favorite={changeFavorite} />
               : <section className="empty-home frame page-start">
-                <h1>Sua biblioteca</h1>
+                <h1>Catálogo PluckPlay</h1>
                 {!publicMode && <div className="feature-actions">
-                  <button className="primary-button" onClick={() => perform(api.importPlaylist)}><FolderOpen /> Importar uma playlist</button>
-                  <button className="quiet-button" onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /> Importar por link</button>
-                  <button className="quiet-button" disabled={busy} onClick={() => perform(() => api.importUrl('https://iptv-org.github.io/iptv/index.m3u'))}><Play /> Canais públicos (iptv-org)</button>
-                  {connected ? <button className="quiet-button" onClick={() => connected.showDemo()}><Play /> Explorar demonstração</button>
-                    : androidDemo && <button className="quiet-button" onClick={() => play('demo')}><Play /> Testar reprodução</button>}
+                  <button className="primary-button" disabled={busy} onClick={() => perform(() => {
+                    localStorage.removeItem('pluckplay-cleared')
+                    return api.importUrl(DEFAULT_CATALOG_URL)
+                  })}><Play /> Carregar catálogo PluckPlay</button>
+                  <button className="quiet-button" onClick={() => navigate('settings')}><Settings /> Configurações</button>
                 </div>}
               </section>}
             <div className="home-rails">
@@ -436,20 +452,27 @@ function App() {
               <Rail name="Para descobrir" items={home.around} open={open} />
               <Rail name="Filmes" items={home.films} open={open} more={() => navigate('film')} />
               <Rail name="Séries" items={home.series} open={open} more={() => navigate('series')} />
+              <Rail name="TV ao vivo" items={home.live ?? []} wide open={open} more={() => navigate('live')} />
               {!!home.genres.length && <section className="frame genre-section">
                 <h2>Explore por categoria</h2><div className="filters">{home.genres.map(entry =>
-                  <button key={entry} onClick={() => navigate('film', entry)}>{entry}</button>)}</div>
+                  <button key={entry} onClick={() => navigate(home.films.length ? 'film' : 'live', entry)}>{entry}</button>)}</div>
               </section>}
             </div>
-          </> : <section className="page-start frame"><p className="status-text">{homeError ? 'Não foi possível abrir o catálogo.' : 'Abrindo catálogo…'}</p>
-            {homeError && <button className="quiet-button" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button>}</section>}
+          </> : <section className="page-start frame"><p className="status-text">{bootstrapping ? 'Preparando o catálogo PluckPlay…' : homeError ? 'Não foi possível abrir o catálogo.' : 'Abrindo catálogo…'}</p>
+            {homeError && !bootstrapping && <button className="quiet-button" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button>}</section>}
         </div> : page === 'settings' ? <section className="page-start frame settings">
           <h1>Configurações</h1>
           <div className="settings-group">
-            <button disabled={busy} onClick={() => perform(api.importPlaylist)}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
+            <button disabled={busy} onClick={() => perform(() => {
+              localStorage.removeItem('pluckplay-cleared')
+              return api.importUrl(DEFAULT_CATALOG_URL)
+            })}><Play /><span><strong>Atualizar catálogo PluckPlay</strong><small>Carregue ou atualize os canais oficiais do PluckPlay.</small></span><ArrowRight /></button>
+            <button disabled={busy} onClick={() => perform(() => {
+              localStorage.removeItem('pluckplay-cleared')
+              return api.importPlaylist()
+            })}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
-            <button disabled={busy} onClick={() => perform(() => api.importUrl('https://iptv-org.github.io/iptv/index.m3u'))}><Play /><span><strong>Canais públicos (iptv-org)</strong><small>Carregue a lista pública de canais gratuitos de TV ao vivo.</small></span><ArrowRight /></button>
-            <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Atualizar playlists por link' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
+            <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Sincronizar links salvos' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
             {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
               onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
@@ -457,7 +480,10 @@ function App() {
             </button>}
             {showPlaybackSettings && <PlaybackPreferences />}
             <button onClick={() => play('demo')}><CircleHelp /><span><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span><ArrowRight /></button>
-            {androidLocal && <button disabled={busy} onClick={() => perform(androidLocal.clear)}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists importadas deste aparelho.</small></span><ArrowRight /></button>}
+            {androidLocal && <button disabled={busy} onClick={() => perform(() => {
+              localStorage.setItem('pluckplay-cleared', '1')
+              return androidLocal.clear()
+            })}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists salvas deste aparelho.</small></span><ArrowRight /></button>}
             {window.pluck && <button onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
               {connected ? <Play /> : <ArrowLeft />}<span><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong></span>
             </button>}

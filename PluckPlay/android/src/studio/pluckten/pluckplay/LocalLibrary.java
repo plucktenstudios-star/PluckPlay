@@ -456,23 +456,32 @@ final class LocalLibrary extends SQLiteOpenHelper {
         JSONObject home = new JSONObject();
         JSONArray films = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 ORDER BY id DESC LIMIT 18");
         JSONArray series = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows ORDER BY id DESC LIMIT 12");
+        JSONArray live = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 ORDER BY logo='' ASC, id LIMIT 12");
         JSONArray features = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 AND logo<>'' ORDER BY id DESC LIMIT 5");
         if (features.length() == 0) features = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows WHERE logo<>'' ORDER BY id DESC LIMIT 5");
+        if (features.length() == 0) features = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 AND logo<>'' ORDER BY random() LIMIT 5");
         if (features.length() == 0 && films.length() > 0) { features = new JSONArray(); features.put(films.get(0)); }
         if (features.length() == 0 && series.length() > 0) { features = new JSONArray(); features.put(series.get(0)); }
-        if (features.length() == 0) {
-            JSONArray live = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 ORDER BY id LIMIT 1");
-            if (live.length() > 0) features = live;
-        }
+        if (features.length() == 0 && live.length() > 0) { features = new JSONArray(); features.put(live.get(0)); }
         home.put("features", features);
         home.put("watching", watching(db));
-        home.put("around", cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE id IN" +
-            " (SELECT id FROM media WHERE kind=1 AND logo<>'' ORDER BY random() LIMIT 12)"));
+        JSONArray around = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE id IN" +
+            " (SELECT id FROM media WHERE kind=1 AND logo<>'' ORDER BY random() LIMIT 12)");
+        if (around.length() == 0) {
+            around = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE id IN" +
+                " (SELECT id FROM media WHERE kind=3 AND logo<>'' ORDER BY random() LIMIT 12)");
+        }
+        home.put("around", around);
         home.put("films", films);
         home.put("series", series);
+        home.put("live", live);
         JSONArray genres = new JSONArray();
         Cursor cursor = db.rawQuery("SELECT grp FROM media WHERE kind=1 AND grp<>'' GROUP BY grp ORDER BY count(*) DESC LIMIT 16", null);
         try { while (cursor.moveToNext()) genres.put(cursor.getString(0)); } finally { cursor.close(); }
+        if (genres.length() == 0) {
+            Cursor liveGenres = db.rawQuery("SELECT grp FROM media WHERE kind=3 AND grp<>'' GROUP BY grp ORDER BY count(*) DESC LIMIT 16", null);
+            try { while (liveGenres.moveToNext()) genres.put(liveGenres.getString(0)); } finally { liveGenres.close(); }
+        }
         home.put("genres", genres);
         return home;
     }

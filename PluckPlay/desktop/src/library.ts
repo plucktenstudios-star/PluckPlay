@@ -56,6 +56,7 @@ export interface Home {
   around: Title[]
   films: Title[]
   series: Title[]
+  live?: Title[]
   genres: string[]
 }
 
