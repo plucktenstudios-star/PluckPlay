@@ -1,7 +1,7 @@
 import '@fontsource-variable/manrope'
 import './styles.css'
-import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Link,
-  LogOut, FolderOpen, Info, MonitorPlay, Play, QrCode, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Link,
+  LogOut, FolderOpen, Info, MonitorPlay, Pencil, Play, Plus, QrCode, RefreshCw, Search, Settings, Trash2, User, Users, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -11,6 +11,7 @@ import { androidLocalLibrary, type AndroidBridge } from './android-library'
 import { clearSession, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
+import { AVATARS, MAX_PROFILES, avatarById, loadProfiles, saveProfiles, type Profile } from './profiles'
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
 const parameters = new URLSearchParams(location.search)
@@ -308,6 +309,79 @@ function AuthScreen({ apikey, onSuccess }: { apikey: string; onSuccess: (session
   </motion.main>
 }
 
+function ProfileScreen({ email, profiles, onSelect, onSave }: {
+  email: string; profiles: Profile[]; onSelect: (profile: Profile) => void; onSave: (next: Profile[]) => void
+}) {
+  const [managing, setManaging] = useState(false)
+  const [editing, setEditing] = useState<{ id?: string; name: string; avatar: string } | null>(null)
+
+  function submitProfile(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    const clean = editing.name.trim()
+    if (!clean) return
+    if (editing.id) {
+      onSave(profiles.map(p => p.id === editing.id ? { ...p, name: clean, avatar: editing.avatar } : p))
+    } else if (profiles.length < MAX_PROFILES) {
+      onSave([...profiles, { id: 'p' + Date.now(), name: clean, avatar: editing.avatar }])
+    }
+    setEditing(null)
+  }
+
+  return <motion.main className="profile-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .25 }}>
+    <section className="profile-wrap">
+      <h1>Quem está assistindo?</h1>
+      <p>{email}</p>
+      <div className="profile-grid">
+        {profiles.map(profile => {
+          const av = avatarById(profile.avatar)
+          return <button key={profile.id} className="profile-card" onClick={() => {
+            if (managing) setEditing({ id: profile.id, name: profile.name, avatar: profile.avatar })
+            else onSelect(profile)
+          }}>
+            <span className="profile-avatar" style={{ background: av.bg }}>{av.emoji}</span>
+            <span className="profile-name">{profile.name}</span>
+            {managing && <span className="profile-edit-badge"><Pencil size={12} style={{ display: 'inline', marginRight: 4 }} />Editar</span>}
+          </button>
+        })}
+        {profiles.length < MAX_PROFILES && <button className="profile-card" onClick={() => setEditing({ name: '', avatar: AVATARS[profiles.length % AVATARS.length].id })}>
+          <span className="profile-avatar profile-avatar-add"><Plus size={36} /></span>
+          <span className="profile-name">Novo perfil</span>
+        </button>}
+      </div>
+      <button className="quiet-button" onClick={() => setManaging(value => !value)}>
+        {managing ? 'Concluir' : 'Gerenciar perfis'}
+      </button>
+    </section>
+    {editing && <div className="link-overlay" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+      <form className="link-form" onSubmit={submitProfile}>
+        <h2 id="profile-dialog-title">{editing.id ? 'Editar perfil' : 'Novo perfil'}</h2>
+        <label htmlFor="profile-name-input">Nome do perfil</label>
+        <input id="profile-name-input" maxLength={24} required value={editing.name} placeholder="Ex.: Sala, Kids, João"
+          onChange={event => setEditing({ ...editing, name: event.target.value })} autoFocus />
+        <label>Escolha um avatar</label>
+        <div className="avatar-picker">
+          {AVATARS.map(av => <button key={av.id} type="button" className="avatar-option" aria-label={av.label}
+            aria-pressed={editing.avatar === av.id} style={{ background: av.bg }}
+            onClick={() => setEditing({ ...editing, avatar: av.id })}>{av.emoji}</button>)}
+        </div>
+        <div className="flex justify-between gap-2" style={{ marginTop: 8 }}>
+          {editing.id && profiles.length > 1 ? (
+            <button type="button" className="quiet-button" style={{ color: '#fca5a5' }} onClick={() => {
+              onSave(profiles.filter(p => p.id !== editing.id))
+              setEditing(null)
+            }}>Excluir</button>
+          ) : <span />}
+          <div className="flex gap-2">
+            <button type="button" className="quiet-button" onClick={() => setEditing(null)}>Cancelar</button>
+            <button className="primary-button" type="submit">Salvar</button>
+          </div>
+        </div>
+      </form>
+    </div>}
+  </motion.main>
+}
+
 function App() {
   const [page, setPage] = useState<Page>('home')
   const [home, setHome] = useState<Home>()
@@ -333,6 +407,8 @@ function App() {
   const [supabaseKey, setSupabaseKey] = useState('')
   const [authReady, setAuthReady] = useState(false)
   const [session, setSession] = useState<AuthSession | null>(() => loadSession())
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [activeProfile, setActiveProfile] = useState<Profile | null>(null)
   const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -374,7 +450,16 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!authReady || (supabaseKey && !session)) return
+    if (!session) {
+      setProfiles([])
+      setActiveProfile(null)
+      return
+    }
+    setProfiles(loadProfiles(session.email))
+  }, [session])
+
+  useEffect(() => {
+    if (!authReady || (supabaseKey && (!session || !activeProfile))) return
     let current = true
     setHomeError(false)
     if (!online && connected?.bootstrap) {
@@ -397,7 +482,7 @@ function App() {
       })
       .catch(() => { if (current) setHomeError(true) })
     return () => { current = false }
-  }, [revision, authReady, supabaseKey, session])
+  }, [revision, authReady, supabaseKey, session, activeProfile])
   useEffect(() => {
     if (!kind) return
     let current = true
@@ -541,10 +626,18 @@ function App() {
     setSyncing(false)
   }
 
+  const currentAvatar = activeProfile ? avatarById(activeProfile.avatar) : null
+
   return <MotionConfig reducedMotion="user">
     <AnimatePresence>{showSplash && <SplashScreen key="splash" />}</AnimatePresence>
     {authReady && supabaseKey && !session ? (
       <AuthScreen apikey={supabaseKey} onSuccess={next => setSession(next)} />
+    ) : authReady && supabaseKey && session && !activeProfile ? (
+      <ProfileScreen email={session.email} profiles={profiles} onSelect={profile => setActiveProfile(profile)}
+        onSave={next => {
+          saveProfiles(session.email, next)
+          setProfiles(next)
+        }} />
     ) : !authReady ? null : <>
     <header className={`topbar ${(detail || page === 'home') && !pastHeader ? 'over-art' : ''}`}>
       <div className="topbar-inner frame">
@@ -567,14 +660,19 @@ function App() {
             if (androidDemo?.checkUpdates) androidDemo.checkUpdates()
             else void connected?.checkUpdates?.().catch(() => notify('Não foi possível consultar as versões agora.'))
           }} aria-label="Verificar atualizações" title="Verificar atualizações"><RefreshCw size={19} /></button>}
-          {!publicMode && (!androidDemo || androidLocal) && <button className="top-action" onClick={() => navigate('settings')} aria-label="Configurações" aria-current={page === 'settings' ? 'page' : undefined}><Settings size={20} /></button>}
+          {!publicMode && (!androidDemo || androidLocal) && <button className="profile-trigger" onClick={() => navigate('settings')} aria-label="Perfil e configurações" aria-current={page === 'settings' ? 'page' : undefined}>
+            {currentAvatar ? <span className="profile-trigger-avatar" style={{ background: currentAvatar.bg }}>{currentAvatar.emoji}</span>
+              : <span className="profile-trigger-avatar" style={{ background: '#8851f033' }}><User size={16} /></span>}
+            <span className="profile-trigger-name">{activeProfile?.name ?? 'Perfil'}</span>
+          </button>}
         </div>
       </div>
     </header>
     <main className="screen" ref={content} onScroll={event => setPastHeader(event.currentTarget.scrollTop > 45)}>
       {detail ? <DetailView key={detail.title.id} value={detail} back={back} play={play} open={open} favorite={changeFavorite} />
         : detailPending ? <p className="status-text frame page-start">Carregando detalhes…</p> : null}
-      <motion.div className="retained-layer" key={page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }} inert={!!detail || detailPending}>
+      <div className="retained-layer" inert={!!detail || detailPending}>
+      <motion.div key={page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
       {page === 'home' ? <div>
           {home && !bootstrapping ? <>
             {home.features.length ? <Featured items={home.features} open={open} play={play} favorite={changeFavorite} />
@@ -602,43 +700,71 @@ function App() {
           </> : <section className="page-start frame"><p className="status-text">{bootstrapping ? 'Preparando o catálogo PluckPlay…' : homeError ? 'Não foi possível abrir o catálogo.' : 'Abrindo catálogo…'}</p>
             {homeError && !bootstrapping && <button className="quiet-button" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button>}</section>}
         </div> : page === 'settings' ? <section className="page-start frame settings">
-          <h1>Configurações</h1>
-          <div className="settings-group">
-            <button disabled={busy} onClick={() => perform(() => {
+          <div className="settings-hero">
+            <div className="settings-hero-id">
+              <span className="settings-hero-avatar" style={{ background: currentAvatar?.bg ?? 'linear-gradient(135deg,#9868ff,#5b28c9)' }}>
+                {currentAvatar?.emoji ?? <User size={28} />}
+              </span>
+              <div>
+                <h1>{activeProfile?.name ?? 'Meu Perfil'}</h1>
+                <p>{session?.email ?? 'Biblioteca local'}</p>
+              </div>
+            </div>
+            <div className="settings-hero-actions">
+              {supabaseKey && session && <button className="quiet-button" onClick={() => {
+                setActiveProfile(null)
+                navigate('home')
+              }}><Users size={17} /> Trocar perfil</button>}
+              {supabaseKey && session && <button className="quiet-button" onClick={() => {
+                clearSession()
+                setSession(null)
+                setActiveProfile(null)
+                setHome(undefined)
+                navigate('home')
+              }}><LogOut size={17} /> Sair da conta</button>}
+            </div>
+          </div>
+
+          <h2 className="settings-section-title">Catálogo e listas</h2>
+          <div className="settings-cards">
+            <button className="settings-card" disabled={busy} onClick={() => perform(() => {
               localStorage.removeItem('pluckplay-cleared')
               return api.importUrl(DEFAULT_CATALOG_URL)
-            })}><Play /><span><strong>Atualizar catálogo PluckPlay</strong><small>Carregue ou atualize os canais oficiais do PluckPlay.</small></span><ArrowRight /></button>
-            <button disabled={busy} onClick={() => perform(() => {
+            })}><span className="settings-card-icon"><Play size={20} /></span><span className="settings-card-body"><strong>Atualizar catálogo PluckPlay</strong><small>Carregue ou atualize os canais do PluckPlay.</small></span></button>
+            <button className="settings-card" disabled={busy} onClick={() => perform(() => {
               localStorage.removeItem('pluckplay-cleared')
               return api.importPlaylist()
-            })}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
-            <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
-            {androidDemo?.startQrImport && <button disabled={busy} onClick={() => {
+            })}><span className="settings-card-icon"><FolderOpen size={20} /></span><span className="settings-card-body"><strong>Importar arquivo M3U</strong><small>Selecione uma playlist M3U ou M3U8 local.</small></span></button>
+            <button className="settings-card" disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}>
+              <span className="settings-card-icon"><Link size={20} /></span><span className="settings-card-body"><strong>Importar por link</strong><small>Adicione uma playlist via endereço HTTP/HTTPS.</small></span></button>
+            {androidDemo?.startQrImport && <button className="settings-card" disabled={busy} onClick={() => {
               const url = androidDemo.startQrImport?.() || ''
               if (url) setQrUrl(url)
-            }}><QrCode /><span><strong>Enviar pelo celular (QR Code)</strong><small>Escaneie na TV ou em outro aparelho na mesma rede Wi-Fi.</small></span><ArrowRight /></button>}
-            <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Sincronizar links salvos' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
-            <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
-            {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
+            }}><span className="settings-card-icon"><QrCode size={20} /></span><span className="settings-card-body"><strong>Enviar pelo celular (QR Code)</strong><small>Envie links ou arquivos na mesma rede Wi-Fi.</small></span></button>}
+            <button className="settings-card" disabled={busy} aria-busy={syncing} onClick={syncCatalog}>
+              <span className="settings-card-icon"><RefreshCw size={20} className={syncing ? 'motion-safe:animate-spin' : undefined} /></span>
+              <span className="settings-card-body"><strong>{androidLocal ? 'Sincronizar links salvos' : 'Sincronizar catálogo oficial'}</strong><small>{syncStatus || (androidLocal ? 'Atualize as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.')}</small></span>
+            </button>
+          </div>
+
+          <h2 className="settings-section-title">Reprodução e sistema</h2>
+          <div className="settings-cards">
+            {!androidLocal && <button className="settings-card" aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
               onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
-              <MonitorPlay /><span><strong>Player</strong><small>Gerencie o VLC usado na reprodução.</small></span>{showPlaybackSettings ? <ChevronRight className="settings-chevron-expanded" /> : <ChevronRight />}
+              <span className="settings-card-icon"><MonitorPlay size={20} /></span><span className="settings-card-body"><strong>Player (VLC)</strong><small>Gerencie o VLC usado na reprodução.</small></span>
             </button>}
-            {showPlaybackSettings && <PlaybackPreferences />}
-            <button onClick={() => play('demo')}><CircleHelp /><span><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span><ArrowRight /></button>
-            {androidLocal && <button disabled={busy} onClick={() => perform(() => {
+            <button className="settings-card" onClick={() => play('demo')}>
+              <span className="settings-card-icon"><CircleHelp size={20} /></span><span className="settings-card-body"><strong>Testar reprodução</strong><small>Abra o vídeo de demonstração.</small></span>
+            </button>
+            {window.pluck && <button className="settings-card" onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
+              <span className="settings-card-icon">{connected ? <Play size={20} /> : <ArrowLeft size={20} />}</span><span className="settings-card-body"><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong><small>Alterne entre biblioteca e demonstração.</small></span>
+            </button>}
+            {androidLocal && <button className="settings-card settings-card-danger" disabled={busy} onClick={() => perform(() => {
               localStorage.setItem('pluckplay-cleared', '1')
               return androidLocal.clear()
-            })}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists salvas deste aparelho.</small></span><ArrowRight /></button>}
-            {supabaseKey && session && <button onClick={() => {
-              clearSession()
-              setSession(null)
-              setHome(undefined)
-              navigate('home')
-            }}><LogOut /><span><strong>Sair da conta</strong><small>{session.email}</small></span><ArrowRight /></button>}
-            {window.pluck && <button onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
-              {connected ? <Play /> : <ArrowLeft />}<span><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong></span>
-            </button>}
+            })}><span className="settings-card-icon"><Trash2 size={20} /></span><span className="settings-card-body"><strong>Limpar biblioteca</strong><small>Remova as playlists salvas deste aparelho.</small></span></button>}
           </div>
+          {showPlaybackSettings && <PlaybackPreferences />}
         </section> : <section className="page-start frame browse">
           <h1>{labels[page]}</h1>
           {page === 'search' && <label className="search-box"><Search size={23} /><input ref={search} value={term}
@@ -653,6 +779,7 @@ function App() {
             <CatalogGrid key={JSON.stringify([query, revision])} api={api} query={query} open={open} wide={page === 'live'} />}
         </section>}
       </motion.div>
+      </div>
     </main>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 9 }}>{toast}</motion.div>}</AnimatePresence>
