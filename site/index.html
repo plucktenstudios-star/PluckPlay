@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PluckPlay — Player de filmes, séries e TV ao vivo</title>
+  <meta name="description" content="Baixe o PluckPlay para Android, Android TV, Fire Stick e Windows. Player moderno com capas automáticas, favoritos e atualizações integradas." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #13111c;
+      --surface-2: #1a1626;
+      --border: rgba(255, 255, 255, 0.09);
+      --ink: #f4f2f8;
+      --muted: #a69fb5;
+      --violet: #8851f0;
+      --violet-soft: #b897ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(75% 45% at 50% 0%, rgba(136, 81, 240, 0.22) 0%, var(--bg) 68%);
+      background-color: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      min-height: 100dvh;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: min(1100px, 100% - 36px); margin: 0 auto; }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #9b6dff, #6c35de);
+      box-shadow: 0 6px 24px rgba(136, 81, 240, 0.4);
+    }
+    .brand span span { color: var(--violet-soft); }
+    .nav-link {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-link:hover { color: #fff; border-color: rgba(184, 151, 255, 0.45); }
+
+    .hero {
+      padding: 68px 0 48px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 99px;
+      background: rgba(136, 81, 240, 0.14);
+      border: 1px solid rgba(184, 151, 255, 0.28);
+      color: #dfd0ff;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+    .pill i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--violet-soft);
+      box-shadow: 0 0 10px var(--violet);
+      display: inline-block;
+    }
+    h1 {
+      font-size: clamp(34px, 6vw, 60px);
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      max-width: 780px;
+      margin: 0 auto 18px;
+      text-wrap: balance;
+    }
+    .hero p {
+      color: var(--muted);
+      font-size: clamp(16px, 2vw, 19px);
+      max-width: 600px;
+      margin: 0 auto 36px;
+    }
+
+    .downloads {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      max-width: 780px;
+      margin: 0 auto;
+      text-align: left;
+    }
+    .dl-card {
+      background: linear-gradient(180deg, rgba(26, 22, 38, 0.92), rgba(19, 17, 28, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: transform 0.18s, border-color 0.18s;
+    }
+    .dl-card:hover { transform: translateY(-2px); border-color: rgba(184, 151, 255, 0.4); }
+    .dl-card.featured {
+      border-color: rgba(136, 81, 240, 0.45);
+      box-shadow: 0 18px 50px rgba(136, 81, 240, 0.16);
+    }
+    .dl-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .dl-tag {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--violet-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .dl-size {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dl-card h2 {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 6px 0 4px;
+    }
+    .dl-card p {
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      height: 46px;
+      padding: 0 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 15px;
+      transition: filter 0.15s, background 0.15s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #9868ff, #773fe6);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(136, 81, 240, 0.35);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-quiet {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+      color: #fff;
+    }
+    .btn-quiet:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .section {
+      padding: 46px 0;
+      border-top: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 22px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .card h3 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .card p, .card li {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .card ol {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    footer {
+      padding: 28px 0 40px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    footer a:hover { color: #fff; }
+
+    @media (max-width: 760px) {
+      .downloads, .grid-3 { grid-template-columns: 1fr; }
+      .hero { padding-top: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><polygon points="6,4 20,12 6,20"/></svg>
+        </span>
+        <span>Pluck<span>Play</span></span>
+      </div>
+      <a class="nav-link" href="https://github.com/plucktenstudios-star/PluckPlay/releases" target="_blank" rel="noopener">Todas as versões</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="pill"><i aria-hidden="true"></i><span id="version-label">Carregando versão mais recente…</span></div>
+        <h1>Seus filmes, séries e canais em um só lugar.</h1>
+        <p>Interface de streaming para celular, Android TV, Fire Stick e Windows, com capas automáticas e atualizações direto dentro do app.</p>
+
+        <div class="downloads">
+          <article class="dl-card featured">
+            <div>
+              <div class="dl-meta">
+                <span class="dl-tag">Celular · Android TV · Fire Stick</span>
+                <span class="dl-size" id="apk-size">APK</span>
+              </div>
+              <h2>PluckPlay para Android</h2>
+              <p>Compatível com Android 8+, Android TV, TV Box e Amazon Fire TV Stick.</p>
+            </div>
+            <a id="apk-link" class="btn btn-primary" href="https://github.com/plucktenstudios-star/PluckPlay/releases/latest">
+              Baixar APK
+            </a>
+          </article>
+
+          <article class="dl-card">
+            <div>
+              <div class="dl-meta">
+                <span class="dl-tag">Computador</span>
+                <span class="dl-size" id="win-size">Windows x64</span>
+              </div>
+              <h2>PluckPlay para Windows</h2>
+              <p>Versão portátil com player VLC incluído. Extraia o ZIP e abra o PluckPlay.exe.</p>
+            </div>
+            <a id="win-link" class="btn btn-quiet" href="https://github.com/plucktenstudios-star/PluckPlay/releases/latest">
+              Baixar para Windows
+            </a>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Como instalar</h2>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Celular Android</h3>
+            <ol>
+              <li>Toque em <strong>Baixar APK</strong> acima.</li>
+              <li>Abra o arquivo baixado e permita a instalação.</li>
+              <li>Nas próximas versões, o app avisa e atualiza sozinho por dentro.</li>
+            </ol>
+          </article>
+          <article class="card">
+            <h3>Android TV e Fire Stick</h3>
+            <ol>
+              <li>Instale o app <strong>Downloader</strong> na loja da TV ou Fire Stick.</li>
+              <li>Abra o endereço deste site no Downloader e baixe o APK.</li>
+              <li>Ative <em>Apps de fontes desconhecidas</em> quando solicitado.</li>
+            </ol>
+          </article>
+          <article class="card">
+            <h3>Windows (PC)</h3>
+            <ol>
+              <li>Clique em <strong>Baixar para Windows</strong> e salve o ZIP.</li>
+              <li>Extraia a pasta inteira para o seu computador.</li>
+              <li>Abra <strong>PluckPlay.exe</strong> (o player VLC já vai junto).</li>
+            </ol>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">O que vem no app</h2>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Vitrine estilo streaming</h3>
+            <p>Destaques, Continue assistindo, busca rápida, favoritos e navegação por controle remoto.</p>
+          </article>
+          <article class="card">
+            <h3>Capas e sinopses automáticas</h3>
+            <p>Integração automática com o TMDB para pôsteres, notas, gêneros e sinopses em português.</p>
+          </article>
+          <article class="card">
+            <h3>Atualização sem complicação</h3>
+            <p>Quando sai versão nova, o próprio PluckPlay baixa e instala mantendo sua lista e histórico.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>PluckPlay &middot; <a href="https://github.com/plucktenstudios-star/PluckPlay" target="_blank" rel="noopener">GitHub</a></span>
+      <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+    </footer>
+  </div>
+
+  <script>
+    const REPO = 'plucktenstudios-star/PluckPlay';
+    const FALLBACK = {
+      tag: 'v2.0.0-preview.13',
+      apk: 'https://github.com/' + REPO + '/releases/download/v2.0.0-preview.13/PluckPlay-Android-Preview-13.apk',
+      win: 'https://github.com/' + REPO + '/releases/download/v2.0.0-preview.13/PluckPlay-2.0.0-preview.13-Windows-x64.zip',
+    };
+
+    function formatSize(bytes) {
+      if (!bytes) return '';
+      return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+    }
+
+    function applyRelease(tag, apkAsset, winAsset) {
+      document.getElementById('version-label').textContent = 'Versão atual: ' + tag;
+      const apkLink = document.getElementById('apk-link');
+      const winLink = document.getElementById('win-link');
+      apkLink.href = apkAsset ? apkAsset.browser_download_url : FALLBACK.apk;
+      winLink.href = winAsset ? winAsset.browser_download_url : FALLBACK.win;
+      if (apkAsset && apkAsset.size) document.getElementById('apk-size').textContent = 'APK · ' + formatSize(apkAsset.size);
+      if (winAsset && winAsset.size) document.getElementById('win-size').textContent = 'ZIP · ' + formatSize(winAsset.size);
+    }
+
+    fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=10', {
+      headers: { Accept: 'application/vnd.github+json' }
+    })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(releases => {
+        for (const rel of releases) {
+          if (rel.draft || !Array.isArray(rel.assets)) continue;
+          const apk = rel.assets.find(a => a.state === 'uploaded' && /^PluckPlay-Android-Preview-\d+\.apk$/.test(a.name));
+          const win = rel.assets.find(a => a.state === 'uploaded' && /^PluckPlay-.+?-Windows-x64\.zip$/.test(a.name) && !a.name.includes('-Publico-'));
+          if (apk || win) {
+            applyRelease(rel.tag_name, apk, win);
+            return;
+          }
+        }
+        applyRelease(FALLBACK.tag);
+      })
+      .catch(() => applyRelease(FALLBACK.tag));
+  </script>
+</body>
+</html>
