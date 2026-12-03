@@ -31,7 +31,7 @@ h1,h2,.brand{font-family:var(--display)}
 .frame{padding-inline:var(--edge)}
 .screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#302a3b transparent;scroll-padding-top:var(--header)}
 .retained-layer[inert]{position:absolute;inset:0;opacity:0;overflow:hidden;pointer-events:none}
-.topbar{position:fixed;z-index:30;inset:0 0 auto;height:var(--header);background:#0b0a0dee;border-bottom:1px solid #ffffff08}
+.topbar{position:fixed;z-index:30;inset:0 0 auto;height:var(--header);background:rgba(11,10,15,.78);backdrop-filter:blur(22px) saturate(160%);border-bottom:1px solid #ffffff12}
 .topbar.over-art{background:linear-gradient(180deg,#08070beb,#08070b80 73%,transparent);border-bottom:0}
 .topbar-inner{height:100%;display:grid;grid-template-columns:minmax(160px,1fr) auto minmax(245px,1fr);align-items:center;gap:28px}
 .brand{display:inline-flex;justify-self:start;align-items:center;background:none;font-weight:850;font-size:23px;letter-spacing:-.07em;color:#f9f7fb;padding:0}
@@ -81,13 +81,15 @@ h1,h2,.brand{font-family:var(--display)}
 .film-version-list button svg{color:#d6bdff;flex:none}
 .film-version-list small{font-size:11px;color:#d4bde6}
 .primary-button,.quiet-button,.icon-button,.back-button{
-  height:43px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700;
-  padding:0 18px;border-radius:8px;transition:background .18s ease,transform .18s ease;
+  height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700;
+  padding:0 20px;border-radius:999px;transition:background .18s ease,transform .18s ease,box-shadow .18s ease;
 }
-.primary-button{color:white;background:linear-gradient(122deg,#905ff9,#6e43df);box-shadow:0 6px 20px #6c3bc32e}
+.primary-button{color:white;background:linear-gradient(122deg,#905ff9,#6e43df);box-shadow:0 8px 24px #6c3bc344}
 .primary-button:hover{background:#986bf6;transform:translateY(-1px)}
+.feature-actions .primary-button,.details-actions .primary-button{color:#09090b;background:#ffffff;box-shadow:0 10px 28px #00000055}
+.feature-actions .primary-button:hover,.details-actions .primary-button:hover{background:#f2ecff;transform:translateY(-1px)}
 .primary-button:disabled{opacity:.55;transform:none}
-.quiet-button{background:#e7ddfd18;color:#faf7ff}
+.quiet-button{background:#ffffff18;backdrop-filter:blur(14px);border:1px solid #ffffff1a;color:#faf7ff}
 .quiet-button:hover,.icon-button:hover,.back-button:hover{background:#e7ddfd2d}
 .primary-button svg,.quiet-button svg{width:18px;height:18px}
 .icon-button{width:43px;padding:0;background:#e7ddfd13}
@@ -117,8 +119,8 @@ h1,h2,.brand{font-family:var(--display)}
 .rail-track .tile{width:clamp(128px, calc((100vw - 2 * var(--edge) - 105px) / 8), 228px);flex:none;scroll-snap-align:start}
 .rail-wide .tile{width:clamp(212px,calc((100vw - 2 * var(--edge) - 60px) / 5),365px)}
 .tile{display:flex;flex-direction:column;min-width:0;text-align:left;background:none;padding:0;color:var(--ink);border-radius:8px;outline-offset:4px}
-.tile:hover .tile-image,.tile:focus-visible .tile-image{transform:translateY(-2px);filter:brightness(1.11)}
-.tile-image{width:100%;display:block;position:relative;border-radius:8px;overflow:hidden;aspect-ratio:2/3;background:#191521;transition:transform .2s ease,filter .2s ease}
+.tile:hover .tile-image,.tile:focus-visible .tile-image{transform:translateY(-3px) scale(1.025);filter:brightness(1.09);box-shadow:0 20px 44px #00000099,0 0 0 2px #b897ff88}
+.tile-image{width:100%;display:block;position:relative;border-radius:12px;overflow:hidden;aspect-ratio:2/3;background:#191521;border:1px solid #ffffff12;box-shadow:0 10px 28px #00000066;transition:transform .22s cubic-bezier(.22,1,.36,1),filter .22s ease,box-shadow .22s ease}
 .tile-wide .tile-image{aspect-ratio:16/9}
 .art,.art img{display:block;position:absolute;inset:0;width:100%;height:100%}
 .art{background:radial-gradient(ellipse at 20% 12%,#45335677,transparent 68%),linear-gradient(150deg,#221a2c,#15121c 75%);overflow:hidden}
