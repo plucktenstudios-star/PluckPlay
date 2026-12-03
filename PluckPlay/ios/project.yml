@@ -8,7 +8,6 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: Sources
-    resources:
       - path: www
         type: folder
     settings:
