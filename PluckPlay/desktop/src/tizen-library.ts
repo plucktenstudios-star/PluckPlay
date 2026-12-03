@@ -161,8 +161,19 @@ export type TizenLibrary = Library & {
   saveProgress: (id: string, position: number, duration: number) => Promise<void>
 }
 
-export function tizenLibrary(publishableKey: string, onPlay: (stream: PlayableStream) => void): TizenLibrary {
+export function tizenLibrary(
+  publishableKey: string,
+  onPlay: (stream: PlayableStream) => void,
+  fetchText?: (url: string) => Promise<string>,
+): TizenLibrary {
   const dbPromise = openDb()
+
+  async function downloadText(url: string): Promise<string> {
+    if (fetchText) return fetchText(url)
+    const res = await fetch(url)
+    if (!res.ok) throw new Error('Não foi possível baixar a playlist.')
+    return res.text()
+  }
 
   async function importM3uText(source: string, text: string): Promise<string> {
     const db = await dbPromise
@@ -480,9 +491,7 @@ export function tizenLibrary(publishableKey: string, onPlay: (stream: PlayableSt
     },
 
     async importUrl(address: string): Promise<string> {
-      const res = await fetch(address)
-      if (!res.ok) throw new Error('Não foi possível baixar a playlist.')
-      const text = await res.text()
+      const text = await downloadText(address)
       return importM3uText(address, text)
     },
 
@@ -495,8 +504,9 @@ export function tizenLibrary(publishableKey: string, onPlay: (stream: PlayableSt
       let ok = 0
       for (const u of urls) {
         try {
-          const res = await fetch(u)
-          if (res.ok) { await importM3uText(u, await res.text()); ok++ }
+          const text = await downloadText(u)
+          await importM3uText(u, text)
+          ok++
         } catch { /* Ignora falha individual. */ }
       }
       return ok ? `${ok} playlist(s) sincronizada(s).` : 'Não foi possível atualizar as playlists agora.'

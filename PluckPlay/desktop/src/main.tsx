@@ -27,13 +27,36 @@ if (online) setCloudLookup(online.enrichTitle)
 const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
 if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
 if (androidDemo?.isLiteMode?.()) document.documentElement.classList.add('lite-tv')
+type WebkitBridge = { messageHandlers?: { pluckPlay?: { postMessage: (v: unknown) => void }; pluckFetch?: { postMessage: (v: unknown) => void } } }
 let setTizenStreamExternal: ((stream: PlayableStream | null) => void) | undefined
-const isTizen = !connected && !androidDemo && (Boolean((window as unknown as { tizen?: unknown }).tizen) || parameters.has('tizen'))
+const webkitHandlers = (window as unknown as { webkit?: WebkitBridge }).webkit?.messageHandlers
+const isIos = !connected && !androidDemo && Boolean(webkitHandlers?.pluckPlay)
+const isTizen = !connected && !androidDemo && !isIos && (Boolean((window as unknown as { tizen?: unknown }).tizen) || parameters.has('tizen'))
 const tizenKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PLUCKPLAY_KEY || ''
-const tizenLocal = isTizen ? tizenLibrary(tizenKey, stream => setTizenStreamExternal?.(stream)) : undefined
+
+function iosFetchText(url: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const id = 'f' + Math.random().toString(36).slice(2)
+    const onDone = (e: Event) => {
+      const detail = (e as CustomEvent<{ id: string; text?: string; error?: string }>).detail
+      if (!detail || detail.id !== id) return
+      window.removeEventListener('pluckplay:ios-fetch', onDone)
+      if (detail.error) reject(new Error(detail.error))
+      else resolve(detail.text ?? '')
+    }
+    window.addEventListener('pluckplay:ios-fetch', onDone)
+    webkitHandlers?.pluckFetch?.postMessage({ id, url })
+  })
+}
+
+const tizenLocal = isIos
+  ? tizenLibrary(tizenKey, stream => webkitHandlers?.pluckPlay?.postMessage(stream), iosFetchText)
+  : isTizen
+    ? tizenLibrary(tizenKey, stream => setTizenStreamExternal?.(stream))
+    : undefined
 if (tizenLocal) {
   setCloudLookup(tizenLocal.enrichTitle)
-  document.documentElement.classList.add('lite-tv')
+  if (isTizen) document.documentElement.classList.add('lite-tv')
 }
 const api = online ?? androidLocal ?? tizenLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
@@ -456,7 +479,15 @@ function App() {
         try { tizenObj.tvinputdevice.registerKey(k) } catch { /* Ignora tecla indisponível. */ }
       }
     }
-    return () => { setTizenStreamExternal = undefined }
+    const onIosProgress = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; position: number; duration: number }>).detail
+      if (d && tizenLocal) void tizenLocal.saveProgress(d.id, d.position, d.duration).then(() => setRevision(v => v + 1))
+    }
+    window.addEventListener('pluckplay:ios-progress', onIosProgress)
+    return () => {
+      setTizenStreamExternal = undefined
+      window.removeEventListener('pluckplay:ios-progress', onIosProgress)
+    }
   }, [])
 
   useEffect(() => {

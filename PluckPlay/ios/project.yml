@@ -1,0 +1,20 @@
+name: PluckPlay
+options:
+  bundleIdPrefix: studio.pluckten
+targets:
+  PluckPlay:
+    type: application
+    platform: iOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+    resources:
+      - path: www
+        type: folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: studio.pluckten.pluckplay
+        PRODUCT_NAME: PluckPlay
+        INFOPLIST_FILE: Sources/Info.plist
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

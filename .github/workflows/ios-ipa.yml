@@ -1,0 +1,46 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web UI
+        working-directory: PluckPlay/desktop
+        env:
+          VITE_PLUCKPLAY_KEY: ${{ secrets.PLUCKPLAY_PUBLISHABLE_KEY }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare and build iOS app (unsigned IPA)
+        working-directory: PluckPlay/ios
+        run: |
+          rm -rf www build
+          cp -R ../desktop/dist www
+          xcodegen generate
+          xcodebuild -project PluckPlay.xcodeproj -scheme PluckPlay -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PluckPlay.app Payload/
+          zip -r PluckPlay-iOS.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PluckPlay-iOS-IPA
+          path: PluckPlay/ios/PluckPlay-iOS.ipa
+          retention-days: 30
