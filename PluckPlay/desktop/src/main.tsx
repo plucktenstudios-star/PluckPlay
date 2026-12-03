@@ -12,6 +12,8 @@ import { clearSession, loadSession, loginWithPassword, refreshSession, type Auth
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, loadProfiles, saveCloudProfiles, saveProfiles, type Profile } from './profiles'
+import { tizenLibrary, type PlayableStream } from './tizen-library'
+import { TizenPlayer } from './TizenPlayer'
 import pkg from '../package.json'
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
@@ -25,7 +27,15 @@ if (online) setCloudLookup(online.enrichTitle)
 const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
 if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
 if (androidDemo?.isLiteMode?.()) document.documentElement.classList.add('lite-tv')
-const api = online ?? androidLocal ?? connected ?? demonstration
+let setTizenStreamExternal: ((stream: PlayableStream | null) => void) | undefined
+const isTizen = !connected && !androidDemo && (Boolean((window as unknown as { tizen?: unknown }).tizen) || parameters.has('tizen'))
+const tizenKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PLUCKPLAY_KEY || ''
+const tizenLocal = isTizen ? tizenLibrary(tizenKey, stream => setTizenStreamExternal?.(stream)) : undefined
+if (tizenLocal) {
+  setCloudLookup(tizenLocal.enrichTitle)
+  document.documentElement.classList.add('lite-tv')
+}
+const api = online ?? androidLocal ?? tizenLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined
 const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u'
@@ -403,6 +413,7 @@ function App() {
   const [term, setTerm] = useState('')
   const [queryTerm, setQueryTerm] = useState('')
   const [toast, setToast] = useState('')
+  const [tizenStream, setTizenStream] = useState<PlayableStream | null>(null)
   const [demoPlaying, setDemoPlaying] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkAddress, setLinkAddress] = useState('')
@@ -438,12 +449,24 @@ function App() {
   }, [])
 
   useEffect(() => {
+    setTizenStreamExternal = setTizenStream
+    const tizenObj = (window as unknown as { tizen?: { tvinputdevice?: { registerKey?: (key: string) => void } } }).tizen
+    if (tizenObj?.tvinputdevice?.registerKey) {
+      for (const k of ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaRewind', 'MediaFastForward']) {
+        try { tizenObj.tvinputdevice.registerKey(k) } catch { /* Ignora tecla indisponível. */ }
+      }
+    }
+    return () => { setTizenStreamExternal = undefined }
+  }, [])
+
+  useEffect(() => {
     let active = true
     async function initAuth() {
       let key = ''
       try {
         if (androidDemo?.supabaseKey) key = androidDemo.supabaseKey()
         else if (connected?.supabaseKey) key = await connected.supabaseKey()
+        else if (tizenKey) key = tizenKey
       } catch { key = '' }
       if (!active) return
       setSupabaseKey(key)
@@ -636,7 +659,7 @@ function App() {
     if (id === 'demo' && androidDemo) { androidDemo.playDemo(); return }
     if (online) { notify('A reprodução do catálogo oficial ainda está em preparação.'); return }
     if (androidDemo && !androidLocal) { androidDemo.playDemo(); return }
-    if (!connected && !androidLocal) { setDemoPlaying(true); return }
+    if (!connected && !androidLocal && !tizenLocal) { setDemoPlaying(true); return }
     api.play(id).catch(error => notify(error instanceof Error && error.message ? error.message : 'Não foi possível abrir o player nativo.'))
   }
 
@@ -805,9 +828,9 @@ function App() {
             <button className="settings-card" onClick={() => navigate('mine')}>
               <span className="settings-card-icon"><Bookmark size={20} /></span><span className="settings-card-body"><strong>Minha lista</strong><small>Acesse seus filmes e séries salvos.</small></span>
             </button>
-            {androidLocal && <button className="settings-card settings-card-danger" disabled={busy} onClick={() => perform(() => {
+            {(androidLocal || tizenLocal) && <button className="settings-card settings-card-danger" disabled={busy} onClick={() => perform(() => {
               localStorage.setItem('pluckplay-cleared', '1')
-              return androidLocal.clear()
+              return (androidLocal ?? tizenLocal)!.clear()
             })}><span className="settings-card-icon"><Trash2 size={20} /></span><span className="settings-card-body"><strong>Limpar biblioteca</strong><small>Remova as playlists salvas deste aparelho.</small></span></button>}
           </div>
           {showPlaybackSettings && <PlaybackPreferences />}
@@ -833,6 +856,9 @@ function App() {
     </main>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 9 }}>{toast}</motion.div>}</AnimatePresence>
+    {tizenStream && tizenLocal && <TizenPlayer stream={tizenStream}
+      onProgress={(id, pos, dur) => void tizenLocal.saveProgress(id, pos, dur)}
+      onClose={() => { setTizenStream(null); setRevision(v => v + 1) }} />}
     {demoPlaying && <div className="demo-dialog" role="dialog" aria-modal="true" aria-label="Vídeo de demonstração">
       <button className="icon-button" aria-label="Fechar vídeo" onClick={() => setDemoPlaying(false)} autoFocus><X /></button>
       <video src="./demo.mp4" controls autoPlay />
