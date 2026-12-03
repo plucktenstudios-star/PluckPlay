@@ -172,6 +172,10 @@ public final class Library extends Activity {
             return true;
         }
 
+        @JavascriptInterface public String supabaseKey() {
+            return getString(R.string.pluckplay_tmdb_proxy_key);
+        }
+
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
             catch (PackageManager.NameNotFoundException impossible) { return ""; }

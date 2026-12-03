@@ -1,12 +1,13 @@
 import '@fontsource-variable/manrope'
 import './styles.css'
-import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Link,
-  FolderOpen, Info, MonitorPlay, Play, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Link,
+  LogOut, FolderOpen, Info, MonitorPlay, Play, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Art, CatalogGrid, Meta, Rail, SaveButton } from './components'
 import { androidLocalLibrary, type AndroidBridge } from './android-library'
+import { clearSession, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 
@@ -226,6 +227,81 @@ function PlaybackPreferences() {
   </div>
 }
 
+function SplashScreen() {
+  return <motion.div className="splash-screen" initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .42 }}>
+    <div className="splash-content">
+      <motion.div className="splash-mark" initial={{ scale: .72, opacity: 0 }} animate={{ scale: [0.72, 1.06, 1], opacity: 1 }}
+        transition={{ duration: .65, ease: [0.22, 1, 0.36, 1] }}>
+        <Play fill="currentColor" size={34} strokeWidth={1.6} />
+      </motion.div>
+      <motion.div className="splash-wordmark" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: .45, delay: .2 }}>
+        Pluck<span>Play</span>
+      </motion.div>
+      <div className="splash-bar" aria-hidden="true">
+        <motion.i initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 1.05, delay: .25, ease: 'easeInOut' }} />
+      </div>
+    </div>
+  </motion.div>
+}
+
+function AuthScreen({ apikey, onSuccess }: { apikey: string; onSuccess: (session: AuthSession) => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (submitting) return
+    setError('')
+    setSubmitting(true)
+    try {
+      const session = await loginWithPassword(email, password, apikey)
+      onSuccess(session)
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message ? failure.message : 'Não foi possível entrar agora.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return <motion.main className="auth-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .3 }}>
+    <section className="auth-card" aria-label="Login">
+      <div className="auth-header">
+        <div className="brand"><span className="brand-mark"><Play fill="currentColor" size={17} strokeWidth={1.6} /></span>Pluck<span>Play</span></div>
+        <h1>Entrar no PluckPlay</h1>
+        <p>Use seu e-mail e senha cadastrados para acessar o catálogo.</p>
+      </div>
+      <form className="auth-form" onSubmit={submit}>
+        <div className="auth-field">
+          <label htmlFor="auth-email">E-mail</label>
+          <div className="auth-input-wrap">
+            <input id="auth-email" type="email" required autoComplete="email" placeholder="voce@exemplo.com"
+              value={email} onChange={event => setEmail(event.target.value)} autoFocus />
+          </div>
+        </div>
+        <div className="auth-field">
+          <label htmlFor="auth-password">Senha</label>
+          <div className="auth-input-wrap">
+            <input id="auth-password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password"
+              placeholder="Sua senha" value={password} onChange={event => setPassword(event.target.value)} />
+            <button type="button" className="auth-eye" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              onClick={() => setShowPassword(value => !value)}>
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </div>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <button className="primary-button auth-submit" type="submit" disabled={submitting}>
+          {submitting ? 'Entrando…' : 'Entrar'}
+        </button>
+      </form>
+    </section>
+  </motion.main>
+}
+
 function App() {
   const [page, setPage] = useState<Page>('home')
   const [home, setHome] = useState<Home>()
@@ -246,6 +322,10 @@ function App() {
   const [showPlaybackSettings, setShowPlaybackSettings] = useState(false)
   const [homeError, setHomeError] = useState(false)
   const [bootstrapping, setBootstrapping] = useState(false)
+  const [showSplash, setShowSplash] = useState(true)
+  const [supabaseKey, setSupabaseKey] = useState('')
+  const [authReady, setAuthReady] = useState(false)
+  const [session, setSession] = useState<AuthSession | null>(() => loadSession())
   const [publicReady, setPublicReady] = useState(!publicMode)
   const [pastHeader, setPastHeader] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -259,6 +339,35 @@ function App() {
   const notify = useCallback((message: string) => setToast(message), [])
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setShowSplash(false), 1400)
+    return () => clearTimeout(timer)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    async function initAuth() {
+      let key = ''
+      try {
+        if (androidDemo?.supabaseKey) key = androidDemo.supabaseKey()
+        else if (connected?.supabaseKey) key = await connected.supabaseKey()
+      } catch { key = '' }
+      if (!active) return
+      setSupabaseKey(key)
+      if (key) {
+        const stored = loadSession()
+        if (stored) {
+          const valid = await refreshSession(stored, key)
+          if (active) setSession(valid)
+        }
+      }
+      if (active) setAuthReady(true)
+    }
+    void initAuth()
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!authReady || (supabaseKey && !session)) return
     let current = true
     setHomeError(false)
     if (!online && connected?.bootstrap) {
@@ -281,7 +390,7 @@ function App() {
       })
       .catch(() => { if (current) setHomeError(true) })
     return () => { current = false }
-  }, [revision])
+  }, [revision, authReady, supabaseKey, session])
   useEffect(() => {
     if (!kind) return
     let current = true
@@ -411,6 +520,10 @@ function App() {
   }
 
   return <MotionConfig reducedMotion="user">
+    <AnimatePresence>{showSplash && <SplashScreen key="splash" />}</AnimatePresence>
+    {authReady && supabaseKey && !session ? (
+      <AuthScreen apikey={supabaseKey} onSuccess={next => setSession(next)} />
+    ) : !authReady ? null : <>
     <header className={`topbar ${(detail || page === 'home') && !pastHeader ? 'over-art' : ''}`}>
       <div className="topbar-inner frame">
         <button className="brand" onClick={() => navigate('home')} aria-label="PluckPlay, início">
@@ -484,6 +597,12 @@ function App() {
               localStorage.setItem('pluckplay-cleared', '1')
               return androidLocal.clear()
             })}><Trash2 /><span><strong>Limpar biblioteca</strong><small>Remova as playlists salvas deste aparelho.</small></span><ArrowRight /></button>}
+            {supabaseKey && session && <button onClick={() => {
+              clearSession()
+              setSession(null)
+              setHome(undefined)
+              navigate('home')
+            }}><LogOut /><span><strong>Sair da conta</strong><small>{session.email}</small></span><ArrowRight /></button>}
             {window.pluck && <button onClick={() => connected ? connected.showDemo() : window.pluck?.showLibrary()}>
               {connected ? <Play /> : <ArrowLeft />}<span><strong>{connected ? 'Explorar demonstração' : 'Voltar à minha biblioteca'}</strong></span>
             </button>}
@@ -525,6 +644,7 @@ function App() {
         </div>
       </form>
     </div>}
+    </>}
   </MotionConfig>
 }
 

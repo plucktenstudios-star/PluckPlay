@@ -26,6 +26,7 @@ else Object.assign(library, {
   setTmdb: secret => ipcRenderer.invoke('pluck:setTmdb', secret),
   showLibrary: () => ipcRenderer.invoke('pluck:showLibrary'),
   showDemo: () => ipcRenderer.invoke('pluck:showDemo'),
+  supabaseKey: () => ipcRenderer.invoke('pluck:supabaseKey'),
 })
 
 contextBridge.exposeInMainWorld('pluck', paged ? { publicMode: true, checkUpdates: library.checkUpdates,

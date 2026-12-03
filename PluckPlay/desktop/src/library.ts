@@ -98,6 +98,7 @@ interface DesktopLibrary extends Library {
   enrichTitle: (id: string, full: boolean) => Promise<TitleMetadata>
   showLibrary: () => Promise<void>
   showDemo: () => Promise<void>
+  supabaseKey?: () => Promise<string>
 }
 
 declare global {

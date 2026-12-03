@@ -1,6 +1,6 @@
 const { dialog, ipcMain } = require('electron')
 const { spawn } = require('node:child_process')
-const { existsSync } = require('node:fs')
+const { existsSync, readFileSync } = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
 
@@ -93,6 +93,11 @@ function connect(app, window, root, verifyPlayer = false, publicConfig = null) {
     return
   }
   for (const name of ['sync', 'playbackSettings', 'setTmdb']) handler(name, (...args) => call(name, args))
+  handler('supabaseKey', () => {
+    const file = path.join(root, 'tmdb-proxy.json')
+    if (!existsSync(file)) return ''
+    try { return JSON.parse(readFileSync(file, 'utf8')).publishableKey || '' } catch { return '' }
+  })
   handler('showLibrary', () => window.loadFile(path.join(root, 'dist', 'index.html')))
   handler('showDemo', () => window.loadFile(path.join(root, 'dist', 'index.html'), { query: { demo: '1' } }))
   handler('chooseVlc', async () => {

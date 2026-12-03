@@ -351,9 +351,15 @@ class Library:
             series.append(self.card(row, title))
             if len(series) == 9:
                 break
+        live = self.cards(catalog.recent(self.conn, limit=12, kind='TV ao vivo', covered=True)) or self.cards(catalog.recent(self.conn, limit=12, kind='TV ao vivo'))
+        if not features:
+            features = [item for item in live if item['poster']][:5] or live[:1]
+        if not recent:
+            recent = [item for item in live if item['poster']][:12]
+        genres = self.genres('film')[:16] or self.genres('live')[:16]
         return {'features': features, 'watching': watched, 'around': recent,
-                'films': films[:12], 'series': series,
-                'genres': self.genres('film')[:16]}
+                'films': films[:12], 'series': series, 'live': live[:12],
+                'genres': genres}
 
     def genres(self, kind):
         group = next((label for label, value in KINDS.items() if value == kind), '')

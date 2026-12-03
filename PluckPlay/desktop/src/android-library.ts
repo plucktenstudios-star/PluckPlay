@@ -6,6 +6,7 @@ export interface AndroidBridge {
   hasCatalog?: () => boolean
   catalogRequest?: (id: number, path: string) => void
   hasLocalLibrary?: () => boolean
+  supabaseKey?: () => string
   version?: () => string
   call?: (id: number, operation: string, args: string) => void
   importUrl?: (id: number, address: string) => void
