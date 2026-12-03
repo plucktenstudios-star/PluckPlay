@@ -16,19 +16,20 @@ from visual import Action, draw_icon, font, photo, rounded
 
 
 BLACK = '#07070b'
-GLASS = '#17131f'
-ACTIVE = '#8b61ea'
-INK = '#f4f0fa'
-MUTED = '#b6aabe'
-EDGE = '#372b49'
+GLASS = '#111017'
+ACTIVE = '#b897ff'
+INK = '#f5f2fa'
+MUTED = '#a69fb5'
+EDGE = '#2c263b'
 
 
 class Control(Action):
-    FOCUS_COLOR = '#b48eff'
-    PALETTES = {**Action.PALETTES, 'primary': ('#7548df', '#a078ff', '#ffffff'),
-                'glass': ('#2a2137', '#493762', INK), 'secondary': ('#21182d', '#3e2c56', INK),
-                'quiet': (None, '#332642', MUTED), 'selected': ('#352456', '#4a356a', INK),
-                'tab': (None, '#2c203c', MUTED), 'tab-selected': ('#352456', '#4a356a', INK)}
+    RADIUS = 18
+    FOCUS_COLOR = '#b897ff'
+    PALETTES = {**Action.PALETTES, 'primary': ('#ffffff', '#ebe3ff', '#09090b'),
+                'glass': ('#242030', '#38314a', INK), 'secondary': ('#1c1826', '#312a42', INK),
+                'quiet': (None, '#242030', '#ccc5d9'), 'selected': ('#332652', '#473670', INK),
+                'tab': (None, '#242030', MUTED), 'tab-selected': ('#332652', '#473670', INK)}
 
 
 class Scrubber(tk.Canvas):
@@ -103,7 +104,7 @@ def style_surface(widget, opacity):
         if event.width < 20 or event.height < 20:
             return
         window = ct.c_void_p(widget.winfo_id())
-        region = create(0, 0, event.width + 1, event.height + 1, 24, 24)
+        region = create(0, 0, event.width + 1, event.height + 1, 32, 32)
         if region and not user.SetWindowRgn(window, ct.c_void_p(region), 1):
             graphics.DeleteObject(ct.c_void_p(region))
         if not layered:
@@ -186,7 +187,7 @@ class CinemaPlayer(App):
         view.bind('<Configure>', lambda event: view.itemconfigure(body, width=event.width))
         self.panel_body.bind('<Configure>', lambda _: view.configure(scrollregion=view.bbox('all')))
         self.panel_view = view
-        for surface, opacity in ((self.header, 242), (self.footer, 244), (self.panel, 248), (self.video_hint, 246)):
+        for surface, opacity in ((self.header, 224), (self.footer, 228), (self.panel, 236), (self.video_hint, 232)):
             style_surface(surface, opacity)
         self.tab = None
         self.chrome = False

@@ -125,9 +125,12 @@ async function downloadAndApply(window, update) {
     const script = path.join(workDir, 'apply.ps1')
     await fs.writeFile(script, [
       `$pidToWait = ${process.pid}`,
-      'try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}',
-      'Start-Sleep -Milliseconds 600',
-      `& robocopy '${escapePs(extracted)}' '${escapePs(installDir)}' /E /R:5 /W:1 /NP /NFL /NDL | Out-Null`,
+      `$dir = '${escapePs(installDir)}'`,
+      'try { Wait-Process -Id $pidToWait -Timeout 12 -ErrorAction SilentlyContinue } catch {}',
+      'Start-Sleep -Milliseconds 500',
+      'Get-Process -Name PluckPlay,PluckPlayBackend -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue',
+      'Start-Sleep -Milliseconds 300',
+      `& robocopy '${escapePs(extracted)}' $dir /E /R:5 /W:1 /NP /NFL /NDL | Out-Null`,
       `Start-Process -FilePath '${escapePs(exe)}'`,
       `Remove-Item -LiteralPath '${escapePs(workDir)}' -Recurse -Force -ErrorAction SilentlyContinue`,
     ].join('\r\n'), 'utf8')
