@@ -37,6 +37,7 @@ public final class Library extends Activity {
     private WebView web;
     private boolean checkingUpdates;
     private Updater updater;
+    private QrImportServer qrServer;
     private int pickRequest;
     private final ExecutorService catalogWorker = Executors.newFixedThreadPool(4);
     private final ExecutorService importWorker = Executors.newSingleThreadExecutor();
@@ -264,6 +265,27 @@ public final class Library extends Activity {
         @JavascriptInterface public void checkUpdates() {
             runOnUiThread(() -> Library.this.checkUpdates(true));
         }
+
+        @JavascriptInterface public String startQrImport() {
+            try {
+                if (qrServer == null) {
+                    qrServer = new QrImportServer(Library.this, msg -> runOnUiThread(() -> {
+                        if (!isDestroyed() && web != null) {
+                            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pluckplay:qr-imported',{detail:"
+                                + JSONObject.quote(msg) + "}))", null);
+                        }
+                    }));
+                }
+                return qrServer.start();
+            } catch (IOException | RuntimeException failure) {
+                runOnUiThread(() -> toast(message(failure, "Conecte o aparelho ao Wi-Fi.")));
+                return "";
+            }
+        }
+
+        @JavascriptInterface public void stopQrImport() {
+            if (qrServer != null) qrServer.stop();
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -326,6 +348,7 @@ public final class Library extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (qrServer != null) qrServer.stop();
         catalogWorker.shutdownNow();
         importWorker.shutdownNow();
         if (web != null) {

@@ -13,6 +13,8 @@ export interface AndroidBridge {
   pickPlaylist?: (id: number) => void
   sync?: (id: number) => void
   play?: (id: number, reference: string) => void
+  startQrImport?: () => string
+  stopQrImport?: () => void
 }
 
 export type LocalAndroidLibrary = Library & {

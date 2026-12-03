@@ -1,8 +1,9 @@
 import '@fontsource-variable/manrope'
 import './styles.css'
 import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Link,
-  LogOut, FolderOpen, Info, MonitorPlay, Play, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
+  LogOut, FolderOpen, Info, MonitorPlay, Play, QrCode, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
+import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Art, CatalogGrid, Meta, Rail, SaveButton } from './components'
@@ -316,6 +317,7 @@ function App() {
   const [demoPlaying, setDemoPlaying] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkAddress, setLinkAddress] = useState('')
+  const [qrUrl, setQrUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [syncStatus, setSyncStatus] = useState('')
@@ -477,21 +479,36 @@ function App() {
   useEffect(() => {
     if (!androidLocal) return
     const onResume = () => { if (!busy) setRevision(value => value + 1) }
+    const onQrImported = (event: Event) => {
+      const msg = (event as CustomEvent<string>).detail
+      setQrUrl('')
+      androidDemo?.stopQrImport?.()
+      if (msg) {
+        localStorage.removeItem('pluckplay-cleared')
+        notify(msg)
+        setRevision(value => value + 1)
+      }
+    }
     window.addEventListener('pluckplay:resume', onResume)
-    return () => window.removeEventListener('pluckplay:resume', onResume)
-  }, [busy])
+    window.addEventListener('pluckplay:qr-imported', onQrImported)
+    return () => {
+      window.removeEventListener('pluckplay:resume', onResume)
+      window.removeEventListener('pluckplay:qr-imported', onQrImported)
+    }
+  }, [busy, notify])
 
   useEffect(() => {
     const win = window as Window & { __pluckBack?: () => boolean }
     win.__pluckBack = () => {
       if (demoPlaying) { setDemoPlaying(false); return true }
+      if (qrUrl) { setQrUrl(''); androidDemo?.stopQrImport?.(); return true }
       if (linkOpen) { setLinkOpen(false); return true }
       if (detail || detailPending) { back(); return true }
       if (page !== 'home') { navigate('home'); return true }
       return false
     }
     return () => { delete win.__pluckBack }
-  }, [detail, detailPending, page, demoPlaying, linkOpen, publicReady])
+  }, [detail, detailPending, page, demoPlaying, linkOpen, qrUrl, publicReady])
 
   function play(id: string) {
     if (id === 'demo' && androidDemo) { androidDemo.playDemo(); return }
@@ -585,6 +602,10 @@ function App() {
               return api.importPlaylist()
             })}><FolderOpen /><span><strong>Importar playlist</strong><small>Selecione um arquivo M3U ou M3U8 autorizado.</small></span><ArrowRight /></button>
             <button disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}><Link /><span><strong>Importar por link</strong><small>Adicione uma playlist a partir de um endereço HTTP ou HTTPS.</small></span><ArrowRight /></button>
+            {androidDemo?.startQrImport && <button disabled={busy} onClick={() => {
+              const url = androidDemo.startQrImport?.() || ''
+              if (url) setQrUrl(url)
+            }}><QrCode /><span><strong>Enviar pelo celular (QR Code)</strong><small>Escaneie na TV ou em outro aparelho na mesma rede Wi-Fi.</small></span><ArrowRight /></button>}
             <button disabled={busy} aria-busy={syncing} onClick={syncCatalog}><RefreshCw className={syncing ? 'motion-safe:animate-spin' : undefined} /><span><strong>{androidLocal ? 'Sincronizar links salvos' : 'Sincronizar catálogo oficial'}</strong><small>{androidLocal ? 'Baixe novamente as listas adicionadas por URL.' : 'Atualize a biblioteca integrada.'}</small></span></button>
             <p className="settings-feedback catalog-sync-feedback" role="status">{syncStatus}</p>
             {!androidLocal && <button aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
@@ -644,8 +665,28 @@ function App() {
         </div>
       </form>
     </div>}
+    {qrUrl && <QrModal url={qrUrl} close={() => { setQrUrl(''); androidDemo?.stopQrImport?.() }} />}
     </>}
   </MotionConfig>
+}
+
+function QrModal({ url, close }: { url: string; close: () => void }) {
+  const svg = useMemo(() => {
+    const qr = qrcode(0, 'M')
+    qr.addData(url)
+    qr.make()
+    return qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true })
+  }, [url])
+  return <div className="link-overlay" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div className="link-form" style={{ textAlign: 'center', alignItems: 'center' }}>
+      <h2 id="qr-title">Enviar playlist pelo celular</h2>
+      <p style={{ color: '#a69fb5', fontSize: 14 }}>Conecte o celular no mesmo Wi-Fi e aponte a câmera para o código:</p>
+      <div style={{ width: 210, height: 210, background: '#fff', borderRadius: 14, padding: 10 }}
+        dangerouslySetInnerHTML={{ __html: svg }} />
+      <code style={{ fontSize: 13, color: '#d2baef' }}>{url}</code>
+      <button type="button" className="quiet-button" onClick={close} autoFocus>Fechar</button>
+    </div>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
