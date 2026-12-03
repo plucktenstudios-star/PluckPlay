@@ -25,7 +25,7 @@ if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
 const api = online ?? androidLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined
-const DEFAULT_CATALOG_URL = 'https://iptv-org.github.io/iptv/index.m3u'
+const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u'
 const labels: Record<Page, string> = {
   home: 'Início', film: 'Filmes', series: 'Séries', live: 'TV ao vivo', mine: 'Minha lista', search: 'Busca', settings: 'Configurações',
 }
