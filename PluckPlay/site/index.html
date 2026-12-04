@@ -3,274 +3,486 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PluckPlay — Baixe para TV, Celular e PC</title>
-  <meta name="description" content="Baixe o PluckPlay para Android, TV Box, Fire TV Stick, Windows e Roku TV." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <title>PluckTen Studios — PluckPlay &amp; Pluck Music</title>
+  <meta name="description" content="Portal oficial da PluckTen Studios. Baixe o PluckPlay para TV, celular e PC e conheça o Pluck Music." />
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #09090b;
-      --surface: #12101a;
-      --surface-2: #191625;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(184, 151, 255, 0.38);
-      --ink: #f7f5fc;
-      --muted: #b4acc6;
-      --accent: #9868ff;
-      --accent-dark: #6335d4;
-      --accent-soft: rgba(152, 104, 255, 0.14);
+      color-scheme: light dark;
+      --bg: #F4F3F8;
+      --ink: #111118;
+      --ink2: #50505C;
+      --accent: #6D35E8;
+      --glass: rgba(255, 255, 255, 0.56);
+      --glass-hi: rgba(255, 255, 255, 0.78);
+      --border-in: rgba(255, 255, 255, 0.85);
+      --lip: #ffffff;
+      --subtle: rgba(17, 17, 24, 0.045);
+      --subtle-border: rgba(17, 17, 24, 0.08);
+      --shadow: 0 1px 2px rgba(30, 20, 70, 0.06), 0 6px 16px rgba(30, 20, 70, 0.07), 0 24px 56px rgba(60, 40, 130, 0.12);
+      --prism: linear-gradient(100deg, #FFC4A0 0%, #FF9EC4 34%, #BEA0FF 68%, #8CCDFF 100%);
+      --prism-text: linear-gradient(100deg, #F0602A 0%, #E5408C 32%, #7A4BFF 66%, #1D84EE 100%);
+      --reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.14) 34%, rgba(255, 255, 255, 0) 62%);
+      --cta-bg: #111118;
+      --cta-ink: #F4F3F8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B0B12;
+        --ink: #F5F5FA;
+        --ink2: #B0B0C2;
+        --accent: #B897FF;
+        --glass: rgba(255, 255, 255, 0.075);
+        --glass-hi: rgba(255, 255, 255, 0.12);
+        --border-in: rgba(255, 255, 255, 0.16);
+        --lip: rgba(255, 255, 255, 0.28);
+        --subtle: rgba(255, 255, 255, 0.055);
+        --subtle-border: rgba(255, 255, 255, 0.10);
+        --shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.45);
+        --reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 34%, rgba(255, 255, 255, 0) 62%);
+        --cta-bg: #F5F5FA;
+        --cta-ink: #0B0B12;
+      }
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body {
       margin: 0;
       min-height: 100dvh;
-      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      background:
-        radial-gradient(900px 460px at 50% -120px, rgba(136, 81, 240, 0.30), transparent 70%),
-        radial-gradient(600px 380px at 88% 12%, rgba(92, 49, 207, 0.16), transparent 72%),
-        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+      font-size: 16.5px;
+      line-height: 1.55;
       color: var(--ink);
-      line-height: 1.6;
-    }
-    h1, h2, h3, .brand {
-      font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
     a { color: inherit; }
     code {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 0.88em;
-      background: rgba(152, 104, 255, 0.14);
-      border: 1px solid rgba(152, 104, 255, 0.24);
-      padding: 2px 7px;
-      border-radius: 6px;
-      color: #e4d8ff;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
     }
-    .container {
-      width: min(1060px, 100%);
+
+    /* Aurora backdrop */
+    .aurora {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .blob {
+      position: absolute;
+      width: 68vmax;
+      height: 68vmax;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.46;
+      animation: drift 22s ease-in-out infinite alternate;
+    }
+    @media (prefers-color-scheme: dark) {
+      .blob { opacity: 0.18; }
+    }
+    .b1 { top: -26vmax; left: -16vmax; background: radial-gradient(circle, #FFC4A0, transparent 68%); }
+    .b2 { top: -18vmax; right: -20vmax; background: radial-gradient(circle, #FF9EC4, transparent 68%); animation-delay: -5s; }
+    .b3 { bottom: -26vmax; left: 10vw; background: radial-gradient(circle, #BEA0FF, transparent 68%); animation-delay: -10s; }
+    .b4 { bottom: -18vmax; right: -10vmax; background: radial-gradient(circle, #8CCDFF, transparent 68%); animation-delay: -15s; }
+    @keyframes drift {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(4vmax, 3vmax, 0) scale(1.07); }
+    }
+
+    /* Liquid Glass surface */
+    .glass {
+      position: relative;
+      background: var(--reflect), var(--glass);
+      backdrop-filter: blur(32px) saturate(180%);
+      -webkit-backdrop-filter: blur(32px) saturate(180%);
+      box-shadow: inset 0 0 0 1px var(--border-in), inset 0 1.5px 0 var(--lip), var(--shadow);
+      transition: transform 0.22s ease, background 0.22s ease;
+    }
+
+    /* Floating pill header */
+    .nav-wrap {
+      position: fixed;
+      top: 16px;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      padding: 0 16px;
+      pointer-events: none;
+    }
+    .nav {
+      pointer-events: auto;
+      width: min(980px, 100%);
+      height: 62px;
       margin: 0 auto;
-      padding: 24px 20px 64px;
-    }
-    .topbar {
+      padding: 0 10px 0 18px;
+      border-radius: 999px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 8px 0 36px;
     }
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 11px;
+      gap: 10px;
       text-decoration: none;
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: -0.04em;
+      font-weight: 750;
+      font-size: 17px;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
     }
-    .brand span { color: #d6c7f5; }
-    .brand-mark {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
       display: grid;
       place-items: center;
-      background: linear-gradient(140deg, #a16bff, #5c31cf);
-      box-shadow: 0 6px 24px rgba(136, 81, 240, 0.35);
+      background: var(--prism);
+      color: #15151E;
+      box-shadow: 0 4px 14px rgba(122, 75, 255, 0.25);
     }
-    .version-pill {
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--ink2);
+    }
+    .nav-links a { text-decoration: none; transition: color 0.15s; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: var(--cta-bg);
+      color: var(--cta-ink);
+      font-size: 14px;
+      font-weight: 650;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.16s ease;
+    }
+    .nav-cta:hover { transform: scale(1.03); }
+
+    /* Layout container */
+    .wrap {
+      width: min(1160px, 100%);
+      margin: 0 auto;
+      padding: 120px 24px 72px;
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+    .grad {
+      background: var(--prism-text);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      align-items: center;
+      gap: 44px;
+      margin-bottom: 84px;
+    }
+    .hero h1 {
+      margin: 0 0 18px;
+      font-size: clamp(40px, 6.2vw, 76px);
+      line-height: 1.02;
+      letter-spacing: -0.045em;
+      font-weight: 780;
+    }
+    .hero .lead {
+      margin: 0 0 28px;
+      font-size: clamp(17px, 1.8vw, 21px);
+      color: var(--ink2);
+      max-width: 540px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .pill-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 20px 12px 14px;
+      border-radius: 26px;
+      text-decoration: none;
+    }
+    .pill-cta:hover { transform: translateY(-3px); background: var(--reflect), var(--glass-hi); }
+    .pill-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      background: var(--prism);
+      color: #15151E;
+      flex: none;
+    }
+    .pill-cta small { display: block; font-size: 12px; color: var(--ink2); }
+    .pill-cta strong { display: block; font-size: 15.5px; letter-spacing: -0.01em; }
+
+    /* Hero Stage */
+    .stage-box {
+      position: relative;
+      padding: 28px;
+      border-radius: 36px;
+      display: grid;
+      gap: 14px;
+    }
+    .stage-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: 22px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
+      text-decoration: none;
+      transition: transform 0.18s ease;
+    }
+    .stage-card:hover { transform: translateY(-2px); }
+    .stage-left { display: flex; align-items: center; gap: 14px; }
+    .stage-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--prism);
+      color: #15151E;
+      white-space: nowrap;
+    }
+    .chip-float {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 7px 14px;
+      padding: 9px 14px;
       border-radius: 999px;
-      background: var(--accent-soft);
-      border: 1px solid var(--border-strong);
-      color: #e2d4ff;
       font-size: 13px;
       font-weight: 600;
-      text-decoration: none;
+      justify-self: start;
+      animation: bob 6s ease-in-out infinite;
     }
-    .version-dot {
+    .dot-live {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #4ade80;
-      box-shadow: 0 0 10px rgba(74, 222, 128, 0.7);
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.7);
     }
-    .hero {
+    @keyframes bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    /* Apps Grid */
+    .sec-head {
       text-align: center;
       max-width: 680px;
-      margin: 0 auto 40px;
+      margin: 0 auto 36px;
     }
-    .hero h1 {
-      margin: 0 0 14px;
-      font-size: clamp(32px, 5vw, 50px);
-      font-weight: 800;
-      line-height: 1.08;
+    .sec-head h2 {
+      margin: 0 0 12px;
+      font-size: clamp(30px, 4.4vw, 52px);
+      line-height: 1.06;
       letter-spacing: -0.035em;
-      color: #ffffff;
     }
-    .hero p {
-      margin: 0;
-      color: var(--muted);
-      font-size: clamp(15px, 2vw, 17.5px);
-    }
-    .grid {
+    .sec-head p { margin: 0; color: var(--ink2); font-size: 18px; }
+
+    .apps-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 18px;
-      margin-bottom: 48px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      margin-bottom: 64px;
     }
-    .card {
-      position: relative;
-      background: linear-gradient(180deg, rgba(25, 22, 37, 0.92), rgba(16, 14, 24, 0.96));
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 24px;
+    .app-card {
+      border-radius: 38px;
+      padding: 32px;
       display: flex;
       flex-direction: column;
+      gap: 18px;
+    }
+    .app-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 14px;
-      transition: transform 0.18s ease, border-color 0.18s ease;
     }
-    .card:hover {
-      transform: translateY(-2px);
-      border-color: var(--border-strong);
+    .app-id { display: flex; align-items: center; gap: 14px; }
+    .app-squircle {
+      width: 58px;
+      height: 58px;
+      border-radius: 19px;
+      display: grid;
+      place-items: center;
+      background: var(--prism);
+      color: #15151E;
+      box-shadow: 0 10px 26px rgba(122, 75, 255, 0.25);
+      flex: none;
     }
-    .card-featured {
-      border-color: rgba(152, 104, 255, 0.42);
-      box-shadow: 0 16px 48px rgba(99, 53, 212, 0.14);
+    .app-card h3 { margin: 0; font-size: 26px; letter-spacing: -0.03em; }
+    .app-sub { font-size: 13.5px; color: var(--ink2); font-weight: 500; }
+    .ver-pill {
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
+      white-space: nowrap;
     }
-    .card-head {
+    .app-desc { margin: 0; color: var(--ink2); font-size: 15.5px; }
+
+    .dl-list {
+      display: grid;
+      gap: 10px;
+      margin-top: auto;
+    }
+    .dl-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      padding: 12px 14px;
+      border-radius: 20px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
     }
-    .icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      display: grid;
-      place-items: center;
-      background: var(--accent-soft);
-      color: #d6c1ff;
-    }
-    .tag {
-      font-size: 12px;
-      font-weight: 600;
-      color: #d7c7fb;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-    .card h2 {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 14.5px;
-      flex: 1;
-    }
-    .shortcut-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: rgba(0, 0, 0, 0.34);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 10px;
-    }
-    .shortcut-row code {
-      background: none;
+    .dl-item strong { display: block; font-size: 15px; }
+    .dl-item small { display: block; font-size: 12.5px; color: var(--ink2); }
+    .dl-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+    .btn-sm {
       border: 0;
-      padding: 0;
-      font-size: 12.5px;
-      color: #ded0ff;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .copy-btn {
-      flex: none;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--ink);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 5px 10px;
-      border-radius: 8px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 36px;
+      padding: 0 15px;
+      border-radius: 999px;
+      background: var(--cta-bg);
+      color: var(--cta-ink);
+      font-size: 13px;
+      font-weight: 650;
+      text-decoration: none;
     }
-    .copy-btn:hover { background: rgba(255, 255, 255, 0.14); }
-    .btn {
+    .btn-sm-ghost {
+      border: 1px solid var(--subtle-border);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .btn-prism {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      height: 46px;
+      height: 48px;
+      padding: 0 24px;
       border-radius: 999px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-      color: #fff;
-      font-weight: 700;
+      background: var(--prism);
+      color: #15151E;
+      font-weight: 750;
       font-size: 15px;
       text-decoration: none;
-      box-shadow: 0 8px 24px rgba(99, 53, 212, 0.32);
+      box-shadow: 0 10px 28px rgba(122, 75, 255, 0.25);
+      transition: transform 0.16s ease;
     }
-    .btn:hover { filter: brightness(1.08); }
-    .guide-section {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 28px;
-      margin-bottom: 24px;
+    .btn-prism:hover { transform: scale(1.02); }
+
+    /* Dark cinema spotlight */
+    .cinema {
+      border-radius: 44px;
+      padding: 44px 36px;
+      margin-bottom: 64px;
+      background:
+        radial-gradient(600px 320px at 20% 0%, rgba(150, 110, 255, 0.28), transparent 70%),
+        radial-gradient(500px 280px at 85% 100%, rgba(255, 150, 190, 0.18), transparent 70%),
+        #07070C;
+      color: #F5F5F8;
+      box-shadow: 0 28px 70px rgba(10, 8, 24, 0.28);
     }
-    .guide-header {
+    .cinema h2 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 3.8vw, 44px);
+      letter-spacing: -0.035em;
+    }
+    .cinema .lead { color: #B6B6C6; margin: 0 0 26px; max-width: 640px; }
+    .cinema-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .tip-dark {
+      padding: 20px;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .tip-dark strong { display: block; margin-bottom: 6px; font-size: 16px; }
+    .tip-dark p { margin: 0; font-size: 14px; color: #B6B6C6; }
+
+    /* Install guides */
+    .guide-card {
+      border-radius: 40px;
+      padding: 36px;
+      margin-bottom: 48px;
+    }
+    .guide-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 22px;
+      margin-bottom: 24px;
     }
-    .guide-header h2 {
-      margin: 0;
-      font-size: 23px;
-      font-weight: 800;
-      letter-spacing: -0.025em;
-    }
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .guide-top h2 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.03em; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-btn {
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--muted);
+      border: 1px solid var(--subtle-border);
+      background: var(--subtle);
+      color: var(--ink2);
       font-family: inherit;
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
       padding: 9px 16px;
       border-radius: 999px;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
     .tab-btn[aria-selected="true"] {
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      background: var(--cta-bg);
+      color: var(--cta-ink);
       border-color: transparent;
-      color: #fff;
     }
-    .guide-panel { display: none; }
-    .guide-panel.active { display: block; }
+    .panel { display: none; }
+    .panel.active { display: block; }
     .steps {
       list-style: none;
       padding: 0;
@@ -280,315 +492,386 @@
     }
     .step {
       display: grid;
-      grid-template-columns: 34px 1fr;
+      grid-template-columns: 38px 1fr;
       gap: 14px;
       align-items: start;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
       padding: 16px 18px;
+      border-radius: 22px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
     }
     .step-num {
-      width: 34px;
-      height: 34px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      background: var(--accent-soft);
-      border: 1px solid var(--border-strong);
-      color: #e4d7ff;
-      font-weight: 700;
-      font-size: 14px;
+      background: var(--prism);
+      color: #15151E;
+      font-weight: 800;
+      font-size: 15px;
     }
-    .step strong {
-      display: block;
-      margin-bottom: 4px;
-      font-size: 15.5px;
-      font-weight: 600;
-      color: #ffffff;
-    }
-    .step p {
-      margin: 0;
-      color: #c2bad3;
-      font-size: 14.5px;
-      line-height: 1.62;
-    }
-    .step b { color: #f2edff; font-weight: 600; }
-    .tip {
+    .step strong { display: block; margin-bottom: 4px; font-size: 16px; }
+    .step p { margin: 0; color: var(--ink2); font-size: 14.5px; }
+    .note {
       margin-top: 14px;
-      padding: 13px 16px;
-      border-radius: 12px;
-      background: rgba(152, 104, 255, 0.09);
-      border: 1px solid rgba(152, 104, 255, 0.24);
-      color: #e2d7fb;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: var(--subtle);
+      border: 1px solid var(--subtle-border);
       font-size: 14px;
-      line-height: 1.58;
+      color: var(--ink2);
     }
-    .first-run {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-    }
-    .mini-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-    }
-    .mini-card span {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      color: #c8afff;
-      margin-bottom: 6px;
-    }
-    .mini-card h3 { margin: 0 0 6px; font-size: 16.5px; font-weight: 700; }
-    .mini-card p { margin: 0; font-size: 14px; color: #c2bad3; line-height: 1.55; }
+
     footer {
-      margin-top: 36px;
       text-align: center;
-      color: var(--muted);
-      font-size: 13px;
+      color: var(--ink2);
+      font-size: 13.5px;
+      display: grid;
+      gap: 8px;
     }
-    footer a { color: #d6c7f5; text-decoration: none; }
-    @media (max-width: 600px) {
-      .guide-section { padding: 20px 16px; }
-      .topbar { padding-bottom: 24px; }
+    footer a { text-decoration: none; font-weight: 600; color: var(--ink); }
+
+    @media (max-width: 900px) {
+      .hero, .apps-grid, .cinema-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .wrap { padding-top: 100px; }
+      .app-card, .guide-card, .cinema { padding: 24px 20px; border-radius: 28px; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header class="topbar">
-      <a class="brand" href="/">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+  <div class="aurora" aria-hidden="true">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+    <div class="blob b4"></div>
+  </div>
+
+  <div class="nav-wrap">
+    <nav class="nav glass" aria-label="Navegação principal">
+      <a class="brand" href="#topo">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
         </span>
-        Pluck<span>Play</span>
+        PluckTen Studios
       </a>
-      <a class="version-pill" id="version-badge" href="https://github.com/plucktenstudios-star/PluckPlay/releases/latest" target="_blank" rel="noopener">
-        <span class="version-dot"></span>
-        <span>Última versão oficial</span>
-      </a>
-    </header>
+      <div class="nav-links">
+        <a href="#apps">Nossos Apps</a>
+        <a href="#pluckplay">PluckPlay</a>
+        <a href="#pluckmusic">Pluck Music</a>
+        <a href="#instalar">Como instalar</a>
+      </div>
+      <a class="nav-cta" href="#apps">Baixar Apps</a>
+    </nav>
+  </div>
 
+  <main class="wrap" id="topo">
     <section class="hero">
-      <h1>Seu catálogo no celular, na TV e no computador.</h1>
-      <p>Baixe o instalador oficial para o seu aparelho. Os links abaixo sempre apontam automaticamente para a versão mais recente.</p>
+      <div>
+        <span class="eyebrow">PluckTen Studios</span>
+        <h1>Seus apps de cinema<br><span class="grad">e música em um só lugar.</span></h1>
+        <p class="lead">Conheça o ecossistema oficial da PluckTen Studios. Baixe o <strong>PluckPlay</strong> para assistir na TV, celular ou PC e explore o <strong>Pluck Music</strong> para ouvir suas músicas.</p>
+        <div class="hero-actions">
+          <a class="pill-cta glass" href="#pluckplay">
+            <span class="pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <span><small>Filmes, séries &amp; TV</small><strong>PluckPlay</strong></span>
+          </a>
+          <a class="pill-cta glass" href="#pluckmusic">
+            <span class="pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </span>
+            <span><small>Streaming de áudio</small><strong>Pluck Music</strong></span>
+          </a>
+        </div>
+      </div>
+
+      <div class="stage-box glass">
+        <div class="chip-float glass">
+          <span class="dot-live"></span>
+          <span id="live-ver">PluckPlay atualizado</span>
+        </div>
+        <a class="stage-card" href="#pluckplay">
+          <div class="stage-left">
+            <span class="pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <div>
+              <strong>PluckPlay</strong>
+              <div class="app-sub">Android, Fire Stick, Windows e Roku</div>
+            </div>
+          </div>
+          <span class="stage-badge">Baixar</span>
+        </a>
+        <a class="stage-card" href="https://lume-music-enq.pages.dev/" target="_blank" rel="noopener">
+          <div class="stage-left">
+            <span class="pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </span>
+            <div>
+              <strong>Pluck Music</strong>
+              <div class="app-sub">Música com visual Liquid Glass</div>
+            </div>
+          </div>
+          <span class="stage-badge">Abrir</span>
+        </a>
+      </div>
     </section>
 
-    <section class="grid" aria-label="Downloads disponíveis">
-      <article class="card card-featured">
-        <div class="card-head">
-          <div class="icon-box" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-          </div>
-          <span class="tag">Mais usado</span>
-        </div>
-        <h2>Android, TV Box &amp; Fire Stick</h2>
-        <p>Arquivo único (<code>.apk</code>) para celular Android, TV TCL/Android TV, TV Box e Amazon Fire TV Stick.</p>
-        <div class="shortcut-row">
-          <code id="url-apk">.../apk</code>
-          <button class="copy-btn" type="button" data-copy="url-apk">Copiar</button>
-        </div>
-        <a class="btn" href="/apk">Baixar APK Android</a>
-      </article>
+    <section id="apps">
+      <div class="sec-head">
+        <span class="eyebrow">Nossos Aplicativos</span>
+        <h2>Dois apps, uma só <span class="grad">experiência.</span></h2>
+        <p>Escolha o aplicativo abaixo para baixar a versão mais recente diretamente para o seu dispositivo.</p>
+      </div>
 
-      <article class="card">
-        <div class="card-head">
-          <div class="icon-box" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5L10.5 4.4v7.1H3V5.5zm8.7-1.3L21 2.8v8.7h-9.3V4.2zM3 12.6h7.5v7.1L3 18.6v-6zm8.7 0H21v8.6l-9.3-1.4v-7.2z"/></svg>
+      <div class="apps-grid">
+        <article class="app-card glass" id="pluckplay">
+          <div class="app-head">
+            <div class="app-id">
+              <span class="app-squircle" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </span>
+              <div>
+                <h3>PluckPlay</h3>
+                <span class="app-sub">Filmes, séries e canais ao vivo</span>
+              </div>
+            </div>
+            <span class="ver-pill" id="pp-ver">Última versão</span>
           </div>
-          <span class="tag">Windows x64</span>
-        </div>
-        <h2>Computador (Windows)</h2>
-        <p>Instalador completo com player VLC integrado e atualização automática dentro do aplicativo.</p>
-        <div class="shortcut-row">
-          <code id="url-win">.../win</code>
-          <button class="copy-btn" type="button" data-copy="url-win">Copiar</button>
-        </div>
-        <a class="btn" href="/win">Baixar Instalador (.exe)</a>
-      </article>
+          <p class="app-desc">Player leve e moderno com perfis sincronizados na nuvem, busca inteligente e suporte a controle remoto de TV.</p>
 
-      <article class="card">
-        <div class="card-head">
-          <div class="icon-box" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 20h10"/></svg>
+          <div class="dl-list">
+            <div class="dl-item">
+              <div>
+                <strong>Android, TV Box &amp; Fire Stick</strong>
+                <small id="url-apk">pluckten-studios.vercel.app/apk</small>
+              </div>
+              <div class="dl-btns">
+                <button class="btn-sm-ghost" type="button" data-copy="url-apk">Copiar</button>
+                <a class="btn-sm" href="/apk">Baixar APK</a>
+              </div>
+            </div>
+
+            <div class="dl-item">
+              <div>
+                <strong>Windows (PC x64)</strong>
+                <small>Instalador com player VLC integrado</small>
+              </div>
+              <div class="dl-btns">
+                <a class="btn-sm" href="/win">Baixar .exe</a>
+              </div>
+            </div>
+
+            <div class="dl-item">
+              <div>
+                <strong>Roku TV (Modo Dev)</strong>
+                <small>Pacote .zip nativo para Roku OS</small>
+              </div>
+              <div class="dl-btns">
+                <a class="btn-sm" href="/roku">Baixar .zip</a>
+              </div>
+            </div>
           </div>
-          <span class="tag">Modo Dev</span>
-        </div>
-        <h2>Roku TV</h2>
-        <p>Pacote <code>.zip</code> nativo para TVs Roku via Modo Desenvolvedor, com login e catálogo sincronizados.</p>
-        <div class="shortcut-row">
-          <code id="url-roku">.../roku</code>
-          <button class="copy-btn" type="button" data-copy="url-roku">Copiar</button>
-        </div>
-        <a class="btn" href="/roku">Baixar Pacote Roku (.zip)</a>
-      </article>
+        </article>
+
+        <article class="app-card glass" id="pluckmusic">
+          <div class="app-head">
+            <div class="app-id">
+              <span class="app-squircle" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </span>
+              <div>
+                <h3>Pluck Music</h3>
+                <span class="app-sub">Suas músicas em alta qualidade</span>
+              </div>
+            </div>
+            <span class="ver-pill">Música</span>
+          </div>
+          <p class="app-desc">App de música da PluckTen Studios com interface fluida, letras sincronizadas, Cover Flow e reprodução contínua.</p>
+
+          <div class="dl-list">
+            <div class="dl-item">
+              <div>
+                <strong>Página oficial &amp; Downloads</strong>
+                <small>Acesse os instaladores e novidades do Pluck Music</small>
+              </div>
+              <div class="dl-btns">
+                <a class="btn-sm" href="https://lume-music-enq.pages.dev/" target="_blank" rel="noopener">Abrir</a>
+              </div>
+            </div>
+            <a class="btn-prism" href="https://lume-music-enq.pages.dev/" target="_blank" rel="noopener">
+              Ir para o Pluck Music
+            </a>
+          </div>
+        </article>
+      </div>
     </section>
 
-    <section class="guide-section" id="como-instalar">
-      <div class="guide-header">
-        <h2>Como instalar passo a passo</h2>
+    <section class="cinema">
+      <span class="eyebrow" style="color:#BEA0FF;">Primeiro acesso</span>
+      <h2>Entrou, escolheu seu perfil, assistiu.</h2>
+      <p class="lead">Tanto no celular quanto na TV ou no computador, a sua conta mantém seus perfis, favoritos e progresso sincronizados.</p>
+      <div class="cinema-grid">
+        <div class="tip-dark">
+          <strong>1. Entre com sua conta</strong>
+          <p>Na primeira abertura do PluckPlay, faça login com seu e-mail e senha.</p>
+        </div>
+        <div class="tip-dark">
+          <strong>2. Escolha seu perfil</strong>
+          <p>Crie até 4 perfis separados para cada pessoa da casa manter suas listas.</p>
+        </div>
+        <div class="tip-dark">
+          <strong>3. Catálogo automático</strong>
+          <p>A lista configurada na conta é carregada automaticamente, sem digitar links na TV.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-card glass" id="instalar">
+      <div class="guide-top">
+        <h2>Como instalar o PluckPlay</h2>
         <div class="tabs" role="tablist" aria-label="Escolha o aparelho">
           <button class="tab-btn" role="tab" aria-selected="true" data-tab="firestick">Fire TV Stick</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-tab="android">Android / TV TCL</button>
-          <button class="tab-btn" role="tab" aria-selected="false" data-tab="windows">Windows (PC)</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="windows">Windows</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-tab="roku">Roku TV</button>
         </div>
       </div>
 
-      <div class="guide-panel active" id="panel-firestick" role="tabpanel">
+      <div class="panel active" id="panel-firestick" role="tabpanel">
         <ol class="steps">
           <li class="step">
             <span class="step-num">1</span>
             <div>
-              <strong>Instale o app Downloader no Fire Stick</strong>
-              <p>Na tela inicial do Fire Stick, clique na lupa de busca, procure por <b>Downloader</b> (ícone laranja) e instale pela loja da Amazon.</p>
+              <strong>Baixe o app Downloader no Fire Stick</strong>
+              <p>Na busca do Fire Stick, procure por <strong>Downloader</strong> (ícone laranja) e instale gratuitamente pela loja da Amazon.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
               <strong>Digite o link direto no Downloader</strong>
-              <p>Abra o Downloader, toque na barra de endereço e digite <code id="guide-apk">.../apk</code>. O download do APK começa na hora.</p>
+              <p>Abra o Downloader e digite <code id="guide-apk">pluckten-studios.vercel.app/apk</code> na barra de endereço.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">3</span>
             <div>
-              <strong>Libere a permissão de instalação</strong>
-              <p>Ao tentar instalar, o Fire Stick pede permissão: toque em <b>Configurações</b>, ative <b>Instalar aplicativos desconhecidos</b> para o Downloader, volte e toque em <b>Instalar</b>.</p>
+              <strong>Libere a instalação e conclua</strong>
+              <p>Se pedir permissão, toque em <strong>Configurações</strong>, ative <strong>Instalar aplicativos desconhecidos</strong> para o Downloader, volte e toque em <strong>Instalar</strong>.</p>
             </div>
           </li>
         </ol>
-        <div class="tip"><strong>Dica:</strong> Se a opção de instalar apps desconhecidos estiver oculta, vá em <b>Configurações → Meu Fire TV → Sobre</b>, selecione o nome do seu Fire TV Stick e aperte o botão do meio <b>7 vezes seguidas</b> para liberar as Opções do desenvolvedor.</div>
+        <div class="note"><strong>Dica:</strong> se as Opções do desenvolvedor estiverem ocultas, vá em <strong>Configurações → Meu Fire TV → Sobre</strong>, selecione seu Fire TV Stick e aperte o botão central <strong>7 vezes seguidas</strong>.</div>
       </div>
 
-      <div class="guide-panel" id="panel-android" role="tabpanel">
+      <div class="panel" id="panel-android" role="tabpanel">
         <ol class="steps">
           <li class="step">
             <span class="step-num">1</span>
             <div>
-              <strong>Baixe o APK pelo botão acima</strong>
-              <p>No celular Android, TV Box ou TV TCL com Android TV, clique em <b>Baixar APK Android</b> (ou acesse <code id="guide-apk-2">.../apk</code> no navegador/Downloader).</p>
+              <strong>Baixe o arquivo APK</strong>
+              <p>No celular ou TV Android (TCL, Mi Box), toque em <strong>Baixar APK</strong> acima ou digite <code id="guide-apk-2">pluckten-studios.vercel.app/apk</code> no Downloader.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
-              <strong>Toque no arquivo baixado para instalar</strong>
-              <p>Se o Android pedir na primeira vez, ative <b>Permitir desta fonte</b> para o navegador ou gerenciador de arquivos e conclua a instalação.</p>
+              <strong>Instale o aplicativo</strong>
+              <p>Abra o arquivo baixado e, se o Android solicitar, permita a instalação de aplicativos desta fonte.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">3</span>
             <div>
-              <strong>Atualizações futuras direto no app</strong>
-              <p>Quando sair versão nova, basta clicar no botão de atualização dentro do PluckPlay — ele baixa e instala por cima sem perder favoritos ou histórico.</p>
+              <strong>Atualizações pelo próprio app</strong>
+              <p>Quando sair uma versão nova, basta clicar no botão de atualização dentro do PluckPlay para atualizar sem perder nada.</p>
             </div>
           </li>
         </ol>
       </div>
 
-      <div class="guide-panel" id="panel-windows" role="tabpanel">
+      <div class="panel" id="panel-windows" role="tabpanel">
         <ol class="steps">
           <li class="step">
             <span class="step-num">1</span>
             <div>
-              <strong>Baixe o instalador para Windows</strong>
-              <p>Clique em <b>Baixar Instalador (.exe)</b> acima para baixar o arquivo <code>PluckPlay-...-Setup.exe</code>.</p>
+              <strong>Baixe o instalador</strong>
+              <p>Clique em <strong>Baixar .exe</strong> no cartão do PluckPlay para baixar o instalador Windows x64.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
-              <strong>Execute e conclua a instalação</strong>
-              <p>Abra o arquivo baixado. Se o Windows SmartScreen mostrar aviso de proteção, clique em <b>Mais informações → Executar assim mesmo</b>. Não precisa de senha de administrador.</p>
+              <strong>Execute o Setup.exe</strong>
+              <p>Se o Windows SmartScreen mostrar aviso, clique em <strong>Mais informações → Executar assim mesmo</strong>. Não precisa de senha de administrador.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">3</span>
             <div>
-              <strong>Pronto para assistir</strong>
-              <p>O player VLC já vai embutido e configurado dentro do aplicativo.</p>
+              <strong>Player VLC já integrado</strong>
+              <p>Tudo já vai pronto para uso — é só entrar com sua conta e assistir.</p>
             </div>
           </li>
         </ol>
       </div>
 
-      <div class="guide-panel" id="panel-roku" role="tabpanel">
+      <div class="panel" id="panel-roku" role="tabpanel">
         <ol class="steps">
           <li class="step">
             <span class="step-num">1</span>
             <div>
-              <strong>Anote o IP da sua TV Roku</strong>
-              <p>Na TV, vá em <b>Configurações → Rede → Sobre</b> e anote o <b>Endereço IP</b> (ex.: <code>192.168.0.25</code>).</p>
+              <strong>Anote o IP da TV Roku</strong>
+              <p>Na TV, entre em <strong>Configurações → Rede → Sobre</strong> e anote o endereço IP (ex.: <code>192.168.0.25</code>).</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
-              <strong>Ative o Modo Desenvolvedor no controle remoto</strong>
-              <p>Aperte nesta sequência: <b>Home 3x → Cima 2x → Direita → Esquerda → Direita → Esquerda → Direita</b>. Clique em <b>Ativar instalador e reiniciar</b> e crie uma senha.</p>
+              <strong>Ative o Modo Desenvolvedor</strong>
+              <p>No controle remoto, aperte: <strong>Home 3x → Cima 2x → Direita → Esquerda → Direita → Esquerda → Direita</strong>, ative o instalador e crie uma senha.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">3</span>
             <div>
-              <strong>Envie o arquivo .zip pelo navegador</strong>
-              <p>No celular ou PC (mesmo Wi-Fi da TV), baixe o pacote <code>.zip</code> acima, acesse <code>http://IP-DA-TV</code>, entre com usuário <b>rokudev</b> e sua senha, envie o <code>.zip</code> (sem descompactar) e clique em <b>Install</b>.</p>
+              <strong>Envie o pacote .zip</strong>
+              <p>No celular ou PC (mesmo Wi-Fi), baixe o <code>.zip</code> acima, abra <code>http://IP-DA-TV</code> no navegador, entre com usuário <strong>rokudev</strong> e sua senha e envie o <code>.zip</code> sem descompactar.</p>
             </div>
           </li>
         </ol>
-        <div class="tip"><strong>Importante sobre a Roku:</strong> A Roku suporta apenas streams em formato <b>HLS (.m3u8)</b> ou <b>MP4</b>. Arquivos <code>.mkv</code> funcionam melhor no Fire Stick, Android TV ou Windows.</div>
-      </div>
-    </section>
-
-    <section class="first-run" aria-label="Depois de instalar">
-      <div class="mini-card">
-        <span>PASSO 1</span>
-        <h3>Abra o PluckPlay</h3>
-        <p>Na primeira abertura, entre com o e-mail e a senha da sua conta.</p>
-      </div>
-      <div class="mini-card">
-        <span>PASSO 2</span>
-        <h3>Escolha seu perfil</h3>
-        <p>Crie ou selecione um perfil para manter seus favoritos e histórico separados.</p>
-      </div>
-      <div class="mini-card">
-        <span>PASSO 3</span>
-        <h3>Catálogo automático</h3>
-        <p>O app carrega a lista configurada automaticamente, pronto para assistir.</p>
+        <div class="note"><strong>Nota sobre a Roku:</strong> o player nativo da Roku reproduz streams em <strong>HLS (.m3u8)</strong> e <strong>MP4</strong>.</div>
       </div>
     </section>
 
     <footer>
-      PluckPlay · <a href="https://github.com/plucktenstudios-star/PluckPlay/releases" target="_blank" rel="noopener">Ver todas as versões no GitHub</a>
+      <div><strong>PluckTen Studios</strong> · PluckPlay &amp; Pluck Music</div>
+      <div><a href="https://github.com/plucktenstudios-star/PluckPlay/releases" target="_blank" rel="noopener">Releases do PluckPlay no GitHub</a></div>
     </footer>
-  </div>
+  </main>
 
   <script>
     const origin = location.origin;
-    const urls = {
+    const targets = {
       'url-apk': origin + '/apk',
-      'url-win': origin + '/win',
-      'url-roku': origin + '/roku',
       'guide-apk': origin + '/apk',
       'guide-apk-2': origin + '/apk',
     };
-    for (const [id, value] of Object.entries(urls)) {
+    for (const [id, text] of Object.entries(targets)) {
       const el = document.getElementById(id);
-      if (el) el.textContent = value;
+      if (el) el.textContent = text;
     }
 
-    document.querySelectorAll('.copy-btn').forEach(btn => {
+    document.querySelectorAll('[data-copy]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const target = document.getElementById(btn.dataset.copy);
-        if (!target) return;
+        const el = document.getElementById(btn.dataset.copy);
+        if (!el) return;
         try {
-          await navigator.clipboard.writeText(target.textContent);
+          await navigator.clipboard.writeText(el.textContent);
           const old = btn.textContent;
           btn.textContent = 'Copiado!';
           setTimeout(() => { btn.textContent = old; }, 1600);
@@ -600,7 +883,7 @@
       btn.addEventListener('click', () => {
         const key = btn.dataset.tab;
         document.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
-        document.querySelectorAll('.guide-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + key));
+        document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + key));
       });
     });
 
@@ -608,8 +891,8 @@
       .then(r => r.ok ? r.json() : null)
       .then(rel => {
         if (rel?.tag_name) {
-          const badge = document.getElementById('version-badge');
-          badge.innerHTML = '<span class="version-dot"></span><span>Versão atual: ' + rel.tag_name + '</span>';
+          document.getElementById('pp-ver').textContent = rel.tag_name;
+          document.getElementById('live-ver').textContent = 'PluckPlay ' + rel.tag_name + ' disponível';
         }
       })
       .catch(() => {});
