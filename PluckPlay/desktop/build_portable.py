@@ -97,7 +97,23 @@ def make_installer(bundle, output, version, public_tag):
     return setup_path
 
 
-def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None, tmdb_key=None, installer=False):
+def prune_locales(bundle, vlc_dir):
+    """Keep only pt-BR and en-US locales in Electron and VLC to shrink the Windows package."""
+    electron_locales = bundle / 'locales'
+    if electron_locales.is_dir():
+        keep_paks = {'pt-br.pak', 'en-us.pak'}
+        for item in electron_locales.iterdir():
+            if item.is_file() and item.name.lower() not in keep_paks:
+                item.unlink()
+    vlc_locales = vlc_dir / 'locale'
+    if vlc_locales.is_dir():
+        keep_dirs = {'pt_br', 'en_us'}
+        for item in vlc_locales.iterdir():
+            if item.is_dir() and item.name.lower() not in keep_dirs:
+                shutil.rmtree(item)
+
+
+def make_portable(work, output, vlc_archive, public=None, public_seed=None, paged_key=None, tmdb_key=None, installer=False, skip_zip=False):
     package = json.loads((DESKTOP / 'package.json').read_text(encoding='utf-8'))
     version = package['version']
     electron = DESKTOP / 'node_modules/electron/dist'
@@ -147,26 +163,30 @@ def make_portable(work, output, vlc_archive, public=None, public_seed=None, page
         if not all((vlc / name).exists() for name in ('libvlc.dll', 'libvlccore.dll', 'plugins', 'COPYING.txt')):
             raise ValueError('O ZIP oficial do VLC não contém o runtime esperado.')
         shutil.move(vlc, resources / 'backend' / 'VLC')
+        prune_locales(bundle, resources / 'backend' / 'VLC')
         write_notices(bundle / 'Licencas')
         instructions = PORTABLE_README if not public and not paged_key else (
             'PluckPlay portátil para Windows x64\n\nExtraia o ZIP inteiro e abra PluckPlay.exe. '
             'O catálogo oficial é sincronizado na abertura.\n')
         (bundle / 'LEIA-ME.txt').write_text(instructions, encoding='utf-8')
-        with tempfile.NamedTemporaryFile(dir=output, suffix='.tmp', delete=False) as temporary:
-            pending = Path(temporary.name)
-        try:
-            with ZipFile(pending, 'w', compression=ZIP_DEFLATED, compresslevel=4, strict_timestamps=False) as zipped:
-                for file in sorted(bundle.rglob('*')):
-                    if file.is_file():
-                        zipped.write(file, file.relative_to(stage))
-            pending.replace(archive)
-        finally:
-            pending.unlink(missing_ok=True)
-        archive.with_suffix('.sha256').write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii')
+        if not skip_zip:
+            with tempfile.NamedTemporaryFile(dir=output, suffix='.tmp', delete=False) as temporary:
+                pending = Path(temporary.name)
+            try:
+                with ZipFile(pending, 'w', compression=ZIP_DEFLATED, compresslevel=4, strict_timestamps=False) as zipped:
+                    for file in sorted(bundle.rglob('*')):
+                        if file.is_file():
+                            zipped.write(file, file.relative_to(stage))
+                pending.replace(archive)
+            finally:
+                pending.unlink(missing_ok=True)
+            archive.with_suffix('.sha256').write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii')
+        setup_path = None
         if installer:
             setup_path = make_installer(bundle, output, version, edition)
-            print(setup_path, flush=True)
-    return archive
+            if not skip_zip:
+                print(setup_path, flush=True)
+    return setup_path if skip_zip else archive
 
 
 def main():
@@ -179,7 +199,10 @@ def main():
     parser.add_argument('--paged-key-file', type=Path)
     parser.add_argument('--tmdb-key-file', type=Path)
     parser.add_argument('--installer', action='store_true')
+    parser.add_argument('--skip-zip', action='store_true')
     args = parser.parse_args()
+    if args.skip_zip and not args.installer:
+        parser.error('--skip-zip requer --installer.')
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Compile no Windows com Python x64.')
     public = None
@@ -202,7 +225,7 @@ def main():
                 seed = stream.read(official_catalog.MAX_COMPRESSED + 1)
             if not official_catalog.decode(seed, public.stream_id):
                 parser.error('O catálogo inicial está vazio.')
-    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key, tmdb_key, installer=args.installer), flush=True)
+    print(make_portable(args.work.resolve(), args.out.resolve(), args.vlc.resolve(), public, args.public_seed, paged_key, tmdb_key, installer=args.installer, skip_zip=args.skip_zip), flush=True)
 
 
 if __name__ == '__main__':

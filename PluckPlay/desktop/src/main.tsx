@@ -4,7 +4,7 @@ import { ArrowDown, ArrowLeft, Bookmark, Check, ChevronLeft, ChevronRight, Circl
   LogOut, FolderOpen, Info, MonitorPlay, Pencil, Play, Plus, QrCode, RefreshCw, Search, Settings, Trash2, User, Users, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import qrcode from 'qrcode-generator'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Art, CatalogGrid, Meta, Rail, SaveButton } from './components'
 import { androidLocalLibrary, type AndroidBridge } from './android-library'
@@ -13,8 +13,9 @@ import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-l
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, fetchCloudProfileState, loadLocalProfileState, loadProfiles, mediaSyncKey, saveCloudProfiles, saveCloudProfileState, saveProfiles, type Profile, type ProfileCloudState } from './profiles'
 import { tizenLibrary, type PlayableStream } from './tizen-library'
-import { TizenPlayer } from './TizenPlayer'
 import pkg from '../package.json'
+
+const TizenPlayer = lazy(() => import('./TizenPlayer').then(m => ({ default: m.TizenPlayer })))
 
 type Page = 'home' | Kind | 'mine' | 'search' | 'settings'
 const parameters = new URLSearchParams(location.search)
@@ -26,12 +27,13 @@ const online = transport ? cloudLibrary(transport) : undefined
 if (online) setCloudLookup(online.enrichTitle)
 const androidLocal = !online && androidDemo?.hasLocalLibrary?.() ? androidLocalLibrary(androidDemo) : undefined
 if (androidLocal) setCloudLookup(androidLocal.enrichTitle)
-if (androidDemo?.isLiteMode?.()) document.documentElement.classList.add('lite-tv')
 type WebkitBridge = { messageHandlers?: { pluckPlay?: { postMessage: (v: unknown) => void }; pluckFetch?: { postMessage: (v: unknown) => void } } }
 let setTizenStreamExternal: ((stream: PlayableStream | null) => void) | undefined
 const webkitHandlers = (window as unknown as { webkit?: WebkitBridge }).webkit?.messageHandlers
 const isIos = !connected && !androidDemo && Boolean(webkitHandlers?.pluckPlay)
 const isTizen = !connected && !androidDemo && !isIos && (Boolean((window as unknown as { tizen?: unknown }).tizen) || parameters.has('tizen'))
+const isLiteTv = Boolean(androidDemo?.isLiteMode?.() || isTizen)
+if (isLiteTv) document.documentElement.classList.add('lite-tv')
 const tizenKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PLUCKPLAY_KEY || ''
 
 function iosFetchText(url: string): Promise<string> {
@@ -810,7 +812,7 @@ function App() {
 
   const currentAvatar = activeProfile ? avatarById(activeProfile.avatar) : null
 
-  return <MotionConfig reducedMotion="user">
+  return <MotionConfig reducedMotion={isLiteTv ? 'always' : 'user'}>
     <AnimatePresence>{showSplash && <SplashScreen key="splash" />}</AnimatePresence>
     {authReady && supabaseKey && !session ? (
       <AuthScreen apikey={supabaseKey} onSuccess={next => setSession(next)} />
@@ -1000,9 +1002,9 @@ function App() {
     </main>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 9 }}>{toast}</motion.div>}</AnimatePresence>
-    {tizenStream && tizenLocal && <TizenPlayer stream={tizenStream}
+    {tizenStream && tizenLocal && <Suspense fallback={null}><TizenPlayer stream={tizenStream}
       onProgress={(id, pos, dur) => void tizenLocal.saveProgress(id, pos, dur)}
-      onClose={() => { setTizenStream(null); setRevision(v => v + 1) }} />}
+      onClose={() => { setTizenStream(null); setRevision(v => v + 1) }} /></Suspense>}
     {demoPlaying && <div className="demo-dialog" role="dialog" aria-modal="true" aria-label="Vídeo de demonstração">
       <button className="icon-button" aria-label="Fechar vídeo" onClick={() => setDemoPlaying(false)} autoFocus><X /></button>
       <video src="./demo.mp4" controls autoPlay />

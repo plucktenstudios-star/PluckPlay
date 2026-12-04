@@ -345,6 +345,7 @@ h1,h2,.brand{font-family:var(--display)}
 .settings-card-danger .settings-card-icon{background:#ef444422;color:#fca5a5}
 @media(max-width:720px){.settings-cards{grid-template-columns:1fr}}
 
+.lite-tv *,.lite-tv *::before,.lite-tv *::after{transition-duration:0s !important;animation-duration:0s !important}
 .lite-tv .topbar,.lite-tv .quiet-button,.lite-tv .auth-card,.lite-tv .details-back,.lite-tv .feature-steps .icon-button,.lite-tv .details-actions .quiet-button{backdrop-filter:none;-webkit-backdrop-filter:none}
 .lite-tv .topbar{background:#0b0a0ff5}
 .lite-tv .tile-image,.lite-tv .details-poster,.lite-tv .rail-related .tile-image,.lite-tv .settings-hero{box-shadow:none}
