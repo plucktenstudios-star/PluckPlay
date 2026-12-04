@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/apk", "destination": "/api/download?target=apk" },
+    { "source": "/tv", "destination": "/api/download?target=apk" },
+    { "source": "/win", "destination": "/api/download?target=win" },
+    { "source": "/windows", "destination": "/api/download?target=win" },
+    { "source": "/roku", "destination": "/api/download?target=roku" }
+  ]
+}
