@@ -606,19 +606,19 @@
               <span class="app-cat">Música e áudio em alta fidelidade</span>
             </div>
           </div>
-          <span class="pill-tag" id="pm-ver">v1.7.1</span>
+          <span class="pill-tag" id="pm-ver">v1.8.0</span>
         </div>
         <p class="app-desc">Nosso aplicativo dedicado à música — visual Liquid Glass, recomendações personalizadas, letras sincronizadas, favoritos e áudio em segundo plano.</p>
 
         <div class="dl-stack">
           <div class="dl-row">
             <div>
-              <strong>Android (APK v1.7.1)</strong>
-              <small id="url-music-apk">pluckten-studios.vercel.app/downloads/PluckMusic-v1.7.1.apk</small>
+              <strong>Android (APK <span id="pm-ver-inline">v1.8.0</span>)</strong>
+              <small id="url-music-apk">github.com/plucktenstudios-star/PluckMusic-Releases</small>
             </div>
             <div class="dl-actions">
               <button class="btn-ghost" type="button" data-copy="url-music-apk">Copiar</button>
-              <a class="btn-pill" href="/downloads/PluckMusic-v1.7.1.apk" download="PluckMusic-v1.7.1.apk">Baixar APK</a>
+              <a id="pm-apk-link" class="btn-pill" href="https://github.com/plucktenstudios-star/PluckMusic-Releases/releases/latest">Baixar APK</a>
             </div>
           </div>
         </div>
@@ -801,10 +801,8 @@
       });
     });
 
-    const supabaseUrl = 'https://owslvysogpudchvhrafh.supabase.co';
-    const supabaseAnon = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93c2x2eXNvZ3B1ZGNodmhyYWZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDE3OTAsImV4cCI6MjExMTcxNzc5MH0.hK3tanEftzupMPNM0lasIzOdwLe8ialI_fDuEbhB5Xk';
     let ppVer = '';
-    let pmVer = 'v1.4.0';
+    let pmVer = 'v1.8.0';
 
     function renderLiveVersion() {
       const liveEl = document.getElementById('live-ver');
@@ -826,19 +824,20 @@
       })
       .catch(() => {});
 
-    fetch(supabaseUrl + '/rest/v1/app_releases?select=version_name&order=version_code.desc&limit=1', {
-      headers: {
-        apikey: supabaseAnon,
-        Authorization: 'Bearer ' + supabaseAnon
-      }
-    })
+    fetch('https://api.github.com/repos/plucktenstudios-star/PluckMusic-Releases/releases/latest')
       .then(r => r.ok ? r.json() : null)
-      .then(rows => {
-        const v = rows?.[0]?.version_name;
-        if (v) {
-          pmVer = v.startsWith('v') ? v : 'v' + v;
+      .then(rel => {
+        if (rel?.tag_name) {
+          pmVer = rel.tag_name;
           const pmTag = document.getElementById('pm-ver');
+          const pmInline = document.getElementById('pm-ver-inline');
+          const pmLink = document.getElementById('pm-apk-link');
           if (pmTag) pmTag.textContent = pmVer;
+          if (pmInline) pmInline.textContent = pmVer;
+          const apkAsset = rel.assets?.find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
+          if (pmLink && apkAsset?.browser_download_url) {
+            pmLink.href = apkAsset.browser_download_url;
+          }
           renderLiveVersion();
         }
       })
