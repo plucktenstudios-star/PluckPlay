@@ -124,23 +124,39 @@ public final class Library extends Activity {
         if (address == null || !address.startsWith("http://") || address.length() > 4096) return missing();
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(address).openConnection();
-            connection.setConnectTimeout(8000);
-            connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "PluckPlay-Android");
-            if (connection.getResponseCode() != 200) return missing();
-            String type = connection.getContentType();
-            if (type == null || !type.toLowerCase(Locale.ROOT).startsWith("image/")) return missing();
-            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream memory = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[16 * 1024];
-                for (int count; (count = input.read(buffer)) != -1;) {
-                    if (memory.size() + count > 5 * 1024 * 1024) return missing();
-                    memory.write(buffer, 0, count);
+            URL current = new URL(address);
+            for (int hops = 0; hops < 5; hops++) {
+                String protocol = current.getProtocol();
+                if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) return missing();
+                connection = (HttpURLConnection) current.openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) PluckPlay");
+                int code = connection.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String location = connection.getHeaderField("Location");
+                    connection.disconnect();
+                    connection = null;
+                    if (location == null || location.isEmpty()) return missing();
+                    current = new URL(current, location);
+                    continue;
                 }
-                int semicolon = type.indexOf(';');
-                return new WebResourceResponse(semicolon > 0 ? type.substring(0, semicolon).trim() : type, null,
-                    new ByteArrayInputStream(memory.toByteArray()));
+                if (code != 200) return missing();
+                String type = connection.getContentType();
+                if (type == null || !type.toLowerCase(Locale.ROOT).startsWith("image/")) return missing();
+                try (InputStream input = connection.getInputStream(); ByteArrayOutputStream memory = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[16 * 1024];
+                    for (int count; (count = input.read(buffer)) != -1;) {
+                        if (memory.size() + count > 5 * 1024 * 1024) return missing();
+                        memory.write(buffer, 0, count);
+                    }
+                    int semicolon = type.indexOf(';');
+                    return new WebResourceResponse(semicolon > 0 ? type.substring(0, semicolon).trim() : type, null,
+                        new ByteArrayInputStream(memory.toByteArray()));
+                }
             }
+            return missing();
         } catch (IOException | RuntimeException unavailable) {
             return missing();
         } finally {

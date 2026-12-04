@@ -159,6 +159,14 @@ function DetailView({ value, back, open, play, favorite }: {
       .catch(() => { if (current) setError(true) })
     return () => { current = false }
   }, [item.id, selected, offset])
+  const playButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!isLiteTv && !androidDemo) return
+    const timer = window.setTimeout(() => {
+      playButtonRef.current?.focus({ preventScroll: true })
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [item.id])
   return <motion.article key={item.id} className="details" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .23 }}>
     <div className="details-feature">
       <div className="feature-image"><Art src={item.backdrop || item.poster} eager /></div>
@@ -190,7 +198,7 @@ function DetailView({ value, back, open, play, favorite }: {
               </div>
             </div>}
             <div className="feature-actions details-actions">
-              <button className="primary-button" disabled={!playId} onClick={() => playId && play(playId)}>
+              <button ref={playButtonRef} className="primary-button" disabled={!playId} onClick={() => playId && play(playId)}>
                 <Play fill="currentColor" />{item.progress && resume ? 'Continuar assistindo' : 'Assistir'}
               </button>
               <SaveButton active={item.favorite} change={() => favorite(item.id)} />
@@ -666,6 +674,72 @@ function App() {
     const timeout = window.setTimeout(() => setQueryTerm(term.trim()), 200)
     return () => clearTimeout(timeout)
   }, [term])
+  useEffect(() => {
+    if (!androidDemo && !isTizen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      const dir = event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down'
+        : event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : null
+      if (!dir) return
+      const active = document.activeElement as HTMLElement | null
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) {
+        return
+      }
+      const rootScope = document.querySelector('[role="dialog"]') ?? document.body
+      const candidates = Array.from(rootScope.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )).filter(el => {
+        if (el.closest('[inert]')) return false
+        const rect = el.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0
+      })
+      if (!candidates.length) return
+      if (!active || !candidates.includes(active)) {
+        event.preventDefault()
+        candidates[0].focus()
+        candidates[0].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        return
+      }
+      const cur = active.getBoundingClientRect()
+      const cx = cur.left + cur.width / 2
+      const cy = cur.top + cur.height / 2
+      let best: HTMLElement | null = null
+      let bestScore = Infinity
+      for (const el of candidates) {
+        if (el === active) continue
+        const r = el.getBoundingClientRect()
+        const ex = r.left + r.width / 2
+        const ey = r.top + r.height / 2
+        const dx = ex - cx
+        const dy = ey - cy
+        let valid = false
+        let score = Infinity
+        if (dir === 'down' && dy > 6) {
+          valid = true
+          score = dy + Math.abs(dx) * 0.35
+        } else if (dir === 'up' && dy < -6) {
+          valid = true
+          score = -dy + Math.abs(dx) * 0.35
+        } else if (dir === 'right' && dx > 6 && Math.abs(dy) <= Math.max(cur.height, r.height) * 1.4) {
+          valid = true
+          score = dx + Math.abs(dy) * 1.6
+        } else if (dir === 'left' && dx < -6 && Math.abs(dy) <= Math.max(cur.height, r.height) * 1.4) {
+          valid = true
+          score = -dx + Math.abs(dy) * 1.6
+        }
+        if (valid && score < bestScore) {
+          bestScore = score
+          best = el
+        }
+      }
+      if (best) {
+        event.preventDefault()
+        best.focus()
+        best.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   useEffect(() => {
     if (!toast) return
     const timeout = window.setTimeout(() => setToast(''), 3800)
