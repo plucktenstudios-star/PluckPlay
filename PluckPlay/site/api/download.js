@@ -1,23 +1,26 @@
-const REPO = 'plucktenstudios-star/PluckPlay-Releases';
-const FALLBACK = {
-  apk: `https://github.com/${REPO}/releases/latest`,
-  win: `https://github.com/${REPO}/releases/latest`,
-  roku: `https://github.com/${REPO}/releases/latest`,
+const REPOS = {
+  apk: 'plucktenstudios-star/PluckPlay-Releases',
+  win: 'plucktenstudios-star/PluckPlay-Releases',
+  roku: 'plucktenstudios-star/PluckPlay-Releases',
+  music: 'plucktenstudios-star/PluckMusic-Releases',
 };
 
 const MATCHERS = {
   apk: name => /^PluckPlay-Android-.*\.apk$/i.test(name),
   win: name => /^PluckPlay-.*-Windows-x64-Setup\.exe$/i.test(name),
   roku: name => /^PluckPlay-Roku-.*\.zip$/i.test(name),
+  music: name => /^PluckMusic-.*\.apk$/i.test(name),
 };
 
 export default async function handler(req, res) {
-  const target = String(req.query?.target || 'apk').toLowerCase();
-  const matcher = MATCHERS[target] || MATCHERS.apk;
-  let destination = FALLBACK[target] || FALLBACK.apk;
+  const rawTarget = String(req.query?.target || 'apk').toLowerCase();
+  const target = MATCHERS[rawTarget] ? rawTarget : 'apk';
+  const repo = REPOS[target];
+  const matcher = MATCHERS[target];
+  let destination = `https://github.com/${repo}/releases/latest`;
 
   try {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'PluckPlay-Download-Portal',

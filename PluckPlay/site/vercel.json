@@ -5,6 +5,7 @@
     { "source": "/tv", "destination": "/api/download?target=apk" },
     { "source": "/win", "destination": "/api/download?target=win" },
     { "source": "/windows", "destination": "/api/download?target=win" },
-    { "source": "/roku", "destination": "/api/download?target=roku" }
+    { "source": "/roku", "destination": "/api/download?target=roku" },
+    { "source": "/music", "destination": "/api/download?target=music" }
   ]
 }
