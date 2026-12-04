@@ -25,6 +25,7 @@ final class TmdbClient {
     private static final Pattern SUFFIX = Pattern.compile("(?i)(?:\\s*[\\[(](?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|HDR(?:10\\+?)?|DV|DUAL|MULTI|DUBLADO|LEGENDADO|LAN[CÇ]AMENTO|CAM|HDCAM|TS|HDTS|TC|NACIONAL|EXTENDED|UNRATED|IMAX|3D|WEB[ .-]?(?:DL|RIP)|BLU[ .-]?RAY|BDRIP|x26[45]|HEVC|MKV|MP4|AVI|L|LEG|DUB)[\\])]\\s*|\\s+(?:2160p|1080p|720p|480p|4K|UHD|FHD|HD|SD|DUBLADO|LEGENDADO|LAN[CÇ]AMENTO|LEG|DUB))$");
     private static final Pattern EXTRA_BRACKET_TAG = Pattern.compile("\\s*\\[(?!(?:18|19|20)\\d{2}\\])[^\\[\\]]{2,28}\\]\\s*$");
     private static final Pattern YEAR = Pattern.compile("(?:\\s*[\\[(](18\\d{2}|19\\d{2}|20\\d{2})[\\])]\\s*|\\s+(18\\d{2}|19\\d{2}|20\\d{2}))$");
+    private static final Pattern TRAILING_SEP = Pattern.compile("[\\s._|-]+$");
 
     static String validate(String raw) throws IOException {
         if (raw == null) return "";
@@ -43,18 +44,18 @@ final class TmdbClient {
         for (int i = 0; i < 6; i++) {
             Matcher suffix = SUFFIX.matcher(title);
             if (suffix.find()) {
-                title = title.substring(0, suffix.start()).replaceAll("[\\s._|-]+$", "").trim();
+                title = TRAILING_SEP.matcher(title.substring(0, suffix.start())).replaceFirst("").trim();
                 continue;
             }
             Matcher extra = EXTRA_BRACKET_TAG.matcher(title);
             if (!extra.find()) break;
-            title = title.substring(0, extra.start()).replaceAll("[\\s._|-]+$", "").trim();
+            title = TRAILING_SEP.matcher(title.substring(0, extra.start())).replaceFirst("").trim();
         }
         String year = "";
         Matcher yearMatch = YEAR.matcher(title);
         if (yearMatch.find()) {
             year = yearMatch.group(1) != null ? yearMatch.group(1) : yearMatch.group(2);
-            title = title.substring(0, yearMatch.start()).replaceAll("[\\s._|-]+$", "").trim();
+            title = TRAILING_SEP.matcher(title.substring(0, yearMatch.start())).replaceFirst("").trim();
         }
         return new String[]{title.isEmpty() ? (raw == null ? "" : raw.trim()) : title, year};
     }

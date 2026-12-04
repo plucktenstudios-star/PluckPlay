@@ -186,15 +186,21 @@ public final class Library extends Activity {
         }
 
         @JavascriptInterface public boolean isLiteMode() {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            boolean lowRam = am != null && am.isLowRamDevice();
+            if (am != null) {
+                ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mem);
+                if (mem.totalMem > 0 && mem.totalMem <= 1_600_000_000L) lowRam = true;
+            }
+            String info = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(Locale.ROOT);
+            if (lowRam || info.contains("hy300")) return true;
             UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
             boolean isTv = (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION)
                 || getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
             if (!isTv) return false;
-            String info = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(Locale.ROOT);
             boolean tclOrStick = info.contains("tcl") || info.contains("beyondtv") || info.contains("amazon") || info.contains("aft");
-            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-            boolean lowRam = am != null && am.isLowRamDevice();
-            return tclOrStick || lowRam || Build.VERSION.SDK_INT < 31;
+            return tclOrStick || Build.VERSION.SDK_INT < 31;
         }
 
         @JavascriptInterface public void catalogRequest(int id, String path) {

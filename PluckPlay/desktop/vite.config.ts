@@ -4,5 +4,5 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   plugins: [tailwindcss()],
-  build: { assetsInlineLimit: 0 },
+  build: { target: 'es2020', assetsInlineLimit: 0 },
 })

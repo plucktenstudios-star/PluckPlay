@@ -611,7 +611,12 @@ function App() {
           setBootstrapping(true)
           void api.importUrl(DEFAULT_CATALOG_URL)
             .then(() => { if (current) setRevision(value => value + 1) })
-            .catch(() => { if (current) notify('Não foi possível carregar o catálogo PluckPlay agora.') })
+            .catch(() => {
+              if (current) {
+                setHomeError(true)
+                notify('Não foi possível carregar o catálogo PluckPlay agora.')
+              }
+            })
             .finally(() => { if (current) setBootstrapping(false) })
         }
       })

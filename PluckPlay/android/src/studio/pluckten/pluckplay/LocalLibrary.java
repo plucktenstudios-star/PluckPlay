@@ -255,7 +255,11 @@ final class LocalLibrary extends SQLiteOpenHelper {
                         } else if (kind == FILM) result.films++;
                         else result.live++;
                         String norm = fold(label);
-                        String filmKey = kind == FILM ? fold(TmdbClient.cleanQuery(label)[0]) : "";
+                        String filmKey = "";
+                        if (kind == FILM) {
+                            filmKey = fold(TmdbClient.cleanQuery(label)[0]);
+                            if (filmKey.isEmpty()) filmKey = norm.isEmpty() ? label : norm;
+                        }
                         updateMedia.bindString(1, label); updateMedia.bindString(2, norm); updateMedia.bindString(3, filmKey); updateMedia.bindString(4, group);
                         updateMedia.bindLong(5, kind); updateMedia.bindLong(6, show); updateMedia.bindLong(7, season);
                         updateMedia.bindLong(8, episode); updateMedia.bindString(9, logo); updateMedia.bindString(10, agent);
@@ -327,9 +331,13 @@ final class LocalLibrary extends SQLiteOpenHelper {
     }
 
     static String fold(String text) {
-        String plain = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        return plain.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        if (text == null || text.isEmpty()) return "";
+        String plain = MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+        return NON_ALNUM.matcher(plain.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
     }
+
+    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
+    private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     // ---------------------------------------------------------------- consultas para a interface
 
@@ -498,7 +506,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         JSONObject home = new JSONObject();
         JSONArray films = cards(db, "SELECT 'm'||min(id), min(title), 1, max(logo), min(grp) FROM media WHERE kind=1" +
-            " GROUP BY CASE WHEN film_key<>'' THEN film_key ELSE 'id:'||id END ORDER BY max(id) DESC LIMIT 18");
+            " GROUP BY film_key ORDER BY max(id) DESC LIMIT 18");
         JSONArray series = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows ORDER BY id DESC LIMIT 12");
         JSONArray live = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=3 ORDER BY logo='' ASC, id LIMIT 12");
         JSONArray features = cards(db, "SELECT 'm'||id, title, kind, logo, grp FROM media WHERE kind=1 AND logo<>'' ORDER BY id DESC LIMIT 5");
@@ -588,9 +596,12 @@ final class LocalLibrary extends SQLiteOpenHelper {
             mediaWhere.append(" AND ('m'||m.id) IN (SELECT ref FROM favorites)");
             showWhere.append(" AND ('s'||s.id) IN (SELECT ref FROM favorites)");
         }
-        String media = "SELECT 'm'||min(m.id) AS ref, min(m.title) AS title, m.kind, max(m.logo) AS logo, min(m.grp) AS grp," +
-            " CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE m.norm END AS norm, max(m.id) AS ord FROM media m" + mediaWhere +
-            " GROUP BY CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE 'id:'||m.id END";
+        String media = kind.equals("film")
+            ? "SELECT 'm'||min(m.id) AS ref, min(m.title) AS title, 1 AS kind, max(m.logo) AS logo, min(m.grp) AS grp," +
+              " m.film_key AS norm, max(m.id) AS ord FROM media m" + mediaWhere + " GROUP BY m.film_key"
+            : "SELECT 'm'||min(m.id) AS ref, min(m.title) AS title, m.kind, max(m.logo) AS logo, min(m.grp) AS grp," +
+              " CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE m.norm END AS norm, max(m.id) AS ord FROM media m" + mediaWhere +
+              " GROUP BY CASE WHEN m.kind=1 AND m.film_key<>'' THEN m.film_key ELSE 'id:'||m.id END";
         String shows = "SELECT 's'||s.id AS ref, s.title, 2 AS kind, s.logo, s.grp, s.norm, s.id AS ord FROM shows s" + showWhere;
         boolean searching = terms.length > 0 && !terms[0].isEmpty();
         String order = searching ? " ORDER BY length(norm), norm" : " ORDER BY ord DESC";
