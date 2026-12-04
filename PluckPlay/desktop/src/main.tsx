@@ -914,20 +914,22 @@ function App() {
   const currentAvatar = activeProfile ? avatarById(activeProfile.avatar) : null
 
   return <MotionConfig reducedMotion={isLiteTv ? 'always' : 'user'}>
-    <AnimatePresence>{showSplash && <SplashScreen key="splash" />}</AnimatePresence>
-    {authReady && supabaseKey && !session ? (
-      <AuthScreen apikey={supabaseKey} onSuccess={next => setSession(next)} />
-    ) : authReady && supabaseKey && session && !activeProfile ? (
-      <ProfileScreen email={session.email} profiles={profiles} loading={profilesLoading} onSelect={profile => setActiveProfile(profile)}
-        onSave={next => {
-          saveProfiles(session.email, next)
-          setProfiles(next)
-          void (async () => {
-            const valid = await ensureSession(session)
-            if (valid) await saveCloudProfiles(valid.accessToken, supabaseKey, valid.email, next)
-          })()
-        }} />
-    ) : !authReady ? null : <>
+    <AnimatePresence mode="wait">
+      {showSplash ? (
+        <SplashScreen key="splash" />
+      ) : authReady && supabaseKey && !session ? (
+        <AuthScreen key="auth" apikey={supabaseKey} onSuccess={next => setSession(next)} />
+      ) : authReady && supabaseKey && session && !activeProfile ? (
+        <ProfileScreen key="profiles" email={session.email} profiles={profiles} loading={profilesLoading} onSelect={profile => setActiveProfile(profile)}
+          onSave={next => {
+            saveProfiles(session.email, next)
+            setProfiles(next)
+            void (async () => {
+              const valid = await ensureSession(session)
+              if (valid) await saveCloudProfiles(valid.accessToken, supabaseKey, valid.email, next)
+            })()
+          }} />
+      ) : !authReady ? null : <div key="app-shell">
     <header className={`topbar ${(detail || page === 'home') && !pastHeader ? 'over-art' : ''}`}>
       <div className="topbar-inner frame">
         <button className="brand" onClick={() => navigate('home')} aria-label="PluckPlay, início">
@@ -1111,7 +1113,8 @@ function App() {
       </form>
     </div>}
     {qrUrl && <QrModal url={qrUrl} close={() => { setQrUrl(''); androidDemo?.stopQrImport?.() }} />}
-    </>}
+    </div>}
+    </AnimatePresence>
   </MotionConfig>
 }
 
