@@ -1031,24 +1031,6 @@ function App() {
             </div>
           </div>
 
-          <h2 className="settings-section-title">Sua biblioteca</h2>
-          <div className="settings-cards">
-            <button className="settings-card" disabled={busy} aria-busy={syncing} onClick={syncCatalog}>
-              <span className="settings-card-icon"><RefreshCw size={20} className={syncing ? 'motion-safe:animate-spin' : undefined} /></span>
-              <span className="settings-card-body"><strong>Sincronizar catálogo</strong><small>{syncStatus || 'Atualize filmes, séries e listas salvas.'}</small></span>
-            </button>
-            <button className="settings-card" disabled={busy} onClick={() => perform(() => {
-              localStorage.removeItem('pluckplay-cleared')
-              return api.importPlaylist()
-            })}><span className="settings-card-icon"><FolderOpen size={20} /></span><span className="settings-card-body"><strong>Importar arquivo M3U</strong><small>Selecione uma playlist M3U ou M3U8 local.</small></span></button>
-            <button className="settings-card" disabled={busy} onClick={() => { setLinkAddress(''); setLinkOpen(true) }}>
-              <span className="settings-card-icon"><Link size={20} /></span><span className="settings-card-body"><strong>Adicionar por link</strong><small>Importe uma playlist via endereço HTTP/HTTPS.</small></span></button>
-            {androidDemo?.startQrImport && <button className="settings-card" disabled={busy} onClick={() => {
-              const url = androidDemo.startQrImport?.() || ''
-              if (url) setQrUrl(url)
-            }}><span className="settings-card-icon"><QrCode size={20} /></span><span className="settings-card-body"><strong>Enviar pelo celular (QR Code)</strong><small>Envie links ou arquivos na mesma rede Wi-Fi.</small></span></button>}
-          </div>
-
           <h2 className="settings-section-title">Sistema e conta</h2>
           <div className="settings-cards">
             {(androidDemo?.checkUpdates || connected?.checkUpdates) && <button className="settings-card" onClick={() => {
