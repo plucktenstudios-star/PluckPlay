@@ -1,0 +1,11 @@
+title=PluckPlay
+major_version=2
+minor_version=0
+build_version=29
+ui_resolutions=fhd
+mm_icon_focus_hd=pkg:/images/icon_hd.png
+mm_icon_focus_sd=pkg:/images/icon_sd.png
+splash_screen_fhd=pkg:/images/splash_fhd.png
+splash_screen_hd=pkg:/images/splash_hd.png
+splash_color=#09090b
+splash_min_time=600

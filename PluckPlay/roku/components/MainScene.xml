@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+  <children>
+    <Rectangle width="1920" height="1080" color="0x09090BFF" />
+
+    <Group id="loginGroup" visible="false">
+      <Rectangle translation="[560, 210]" width="800" height="640" color="0x13111CFF" />
+      <Label translation="[620, 260]" width="680" text="PluckPlay" font="font:LargeBoldSystemFont" color="0xF5F2FAFF" />
+      <Label translation="[620, 325]" width="680" text="Entre com sua conta para carregar o catálogo." font="font:MediumSystemFont" color="0xA69FB5FF" />
+
+      <Button id="emailBtn" translation="[620, 405]" minWidth="680" height="72" text="E-mail: tocar para digitar" />
+      <Button id="passBtn" translation="[620, 500]" minWidth="680" height="72" text="Senha: tocar para digitar" />
+      <Button id="loginBtn" translation="[620, 605]" minWidth="320" height="72" text="Entrar" />
+
+      <Label id="loginStatus" translation="[620, 710]" width="680" height="90" wrap="true"
+        font="font:SmallSystemFont" color="0xB897FFFF" text="" />
+    </Group>
+
+    <Group id="homeGroup" visible="false">
+      <Label translation="[80, 44]" width="320" text="PluckPlay" font="font:LargeBoldSystemFont" color="0xF5F2FAFF" />
+      <Label id="userLabel" translation="[360, 58]" width="600" font="font:SmallSystemFont" color="0xA69FB5FF" text="" />
+
+      <Button id="searchBtn" translation="[1080, 42]" minWidth="210" height="58" text="Buscar" />
+      <Button id="refreshBtn" translation="[1320, 42]" minWidth="240" height="58" text="Atualizar" />
+      <Button id="logoutBtn" translation="[1590, 42]" minWidth="210" height="58" text="Sair" />
+
+      <Label id="homeStatus" translation="[80, 130]" width="1760" font="font:MediumSystemFont" color="0xB897FFFF" text="" />
+
+      <RowList id="rowList"
+        translation="[80, 175]"
+        itemComponentName="CatalogItem"
+        numRows="2"
+        itemSize="[1760, 360]"
+        rowItemSize="[[220, 310]]"
+        rowItemSpacing="[[24, 0]]"
+        itemSpacing="[0, 36]"
+        showRowLabel="[true]"
+        rowLabelOffset="[[0, 10]]"
+        rowFocusAnimationStyle="floatingFocus"
+        focusBitmapUri="" />
+    </Group>
+
+    <Video id="player" width="1920" height="1080" visible="false" />
+  </children>
+  <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+</component>

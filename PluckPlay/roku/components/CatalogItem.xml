@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="CatalogItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="OnContentChanged" />
+  </interface>
+  <children>
+    <Rectangle width="220" height="310" color="0x191521FF" />
+    <Poster id="poster" width="220" height="260" loadDisplayMode="scaleToFill" />
+    <Label id="titleLabel" translation="[10, 268]" width="200" height="36"
+      font="font:SmallSystemFont" color="0xF5F2FAFF" maxLines="2" wrap="true" />
+  </children>
+  <script type="text/brightscript" uri="pkg:/components/CatalogItem.brs" />
+</component>

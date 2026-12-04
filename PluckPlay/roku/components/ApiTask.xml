@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ApiTask" extends="Task">
+  <interface>
+    <field id="mode" type="string" />
+    <field id="email" type="string" />
+    <field id="password" type="string" />
+    <field id="accessToken" type="string" />
+    <field id="refreshToken" type="string" />
+    <field id="searchTerm" type="string" />
+    <field id="result" type="assocarray" />
+    <field id="catalogContent" type="node" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/config.brs" />
+  <script type="text/brightscript" uri="pkg:/components/ApiTask.brs" />
+</component>
