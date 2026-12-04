@@ -166,9 +166,12 @@ final class Updater {
     }
 
     /** Confere se o APK é do PluckPlay, mais novo e assinado pela mesma chave. */
+    @SuppressWarnings("deprecation")
     private void verify(File apk, long expected) throws IOException {
         PackageManager manager = activity.getPackageManager();
-        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        int flags = Build.VERSION.SDK_INT >= 28
+            ? (PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES)
+            : PackageManager.GET_SIGNATURES;
         PackageInfo downloaded = manager.getPackageArchiveInfo(apk.getPath(), flags);
         if (downloaded == null || !activity.getPackageName().equals(downloaded.packageName))
             throw new IOException("O arquivo baixado não é o PluckPlay.");
@@ -192,7 +195,10 @@ final class Updater {
 
     @SuppressWarnings("deprecation")
     private static Signature[] signatures(PackageInfo info) {
-        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) return info.signingInfo.getApkContentsSigners();
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+            Signature[] signers = info.signingInfo.getApkContentsSigners();
+            if (signers != null && signers.length > 0) return signers;
+        }
         return info.signatures;
     }
 
