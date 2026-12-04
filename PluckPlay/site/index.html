@@ -245,6 +245,7 @@
       margin-bottom: 64px;
     }
     .app-drop {
+      min-width: 0;
       border-radius: 36px;
       padding: 30px;
       display: flex;
@@ -310,6 +311,7 @@
       margin-top: auto;
     }
     .dl-row {
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -319,8 +321,9 @@
       background: var(--pill-bg);
       border: 1px solid var(--pill-border);
     }
+    .dl-row > div:first-child { min-width: 0; flex: 1; }
     .dl-row strong { display: block; font-size: 15px; font-weight: 600; }
-    .dl-row small { display: block; font-size: 12.5px; color: var(--ink2); }
+    .dl-row small { display: block; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; word-break: break-word; }
     .dl-actions { display: flex; align-items: center; gap: 8px; flex: none; }
     .btn-pill {
       display: inline-flex;
@@ -494,8 +497,16 @@
     @media (max-width: 880px) {
       .studio-dock, .mini-grid { grid-template-columns: 1fr; }
       .nav-links { display: none; }
-      .wrap { padding-top: 98px; }
-      .app-drop, .guide, .dark-strip { padding: 22px 18px; border-radius: 28px; }
+      .wrap { padding: 94px 16px 56px; }
+      .app-drop, .guide, .dark-strip { min-width: 0; padding: 22px 18px; border-radius: 28px; }
+    }
+    @media (max-width: 600px) {
+      .hero h1 { font-size: clamp(32px, 9vw, 48px); }
+      .dark-strip h2, .dark-strip .sub { text-align: center; }
+      .dl-row { flex-direction: column; align-items: stretch; gap: 10px; }
+      .dl-actions { width: 100%; }
+      .dl-actions .btn-pill { flex: 1; }
+      .app-top { flex-wrap: wrap; }
     }
   </style>
 </head>
