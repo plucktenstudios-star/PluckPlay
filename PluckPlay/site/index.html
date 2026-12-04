@@ -606,19 +606,19 @@
               <span class="app-cat">Música e áudio em alta fidelidade</span>
             </div>
           </div>
-          <span class="pill-tag" id="pm-ver">v1.7.0</span>
+          <span class="pill-tag" id="pm-ver">v1.7.1</span>
         </div>
         <p class="app-desc">Nosso aplicativo dedicado à música — visual Liquid Glass, recomendações personalizadas, letras sincronizadas, favoritos e áudio em segundo plano.</p>
 
         <div class="dl-stack">
           <div class="dl-row">
             <div>
-              <strong>Android (APK v1.7.0)</strong>
-              <small id="url-music-apk">pluckten-studios.vercel.app/downloads/PluckMusic-v1.7.0.apk</small>
+              <strong>Android (APK v1.7.1)</strong>
+              <small id="url-music-apk">pluckten-studios.vercel.app/downloads/PluckMusic-v1.7.1.apk</small>
             </div>
             <div class="dl-actions">
               <button class="btn-ghost" type="button" data-copy="url-music-apk">Copiar</button>
-              <a class="btn-pill" href="/downloads/PluckMusic-v1.7.0.apk" download="PluckMusic-v1.7.0.apk">Baixar APK</a>
+              <a class="btn-pill" href="/downloads/PluckMusic-v1.7.1.apk" download="PluckMusic-v1.7.1.apk">Baixar APK</a>
             </div>
           </div>
         </div>
@@ -764,7 +764,7 @@
 
     <footer>
       <div><strong>Pluckten Studios</strong> · PluckPlay &amp; Pluck Music</div>
-      <div><a href="https://github.com/plucktenstudios-star/PluckPlay/releases" target="_blank" rel="noopener">Ver releases no GitHub</a></div>
+      <div><a href="https://github.com/plucktenstudios-star/PluckPlay-Releases/releases" target="_blank" rel="noopener">Ver releases no GitHub</a></div>
     </footer>
   </main>
 
@@ -809,13 +809,13 @@
     function renderLiveVersion() {
       const liveEl = document.getElementById('live-ver');
       if (!liveEl) return;
-      const parts = ['PluckTen Studios'];
+      const parts = ['Pluckten Studios'];
       if (ppVer) parts.push('PluckPlay ' + ppVer);
       if (pmVer) parts.push('Pluck Music ' + pmVer);
       liveEl.textContent = parts.join(' · ');
     }
 
-    fetch('https://api.github.com/repos/plucktenstudios-star/PluckPlay/releases/latest')
+    fetch('https://api.github.com/repos/plucktenstudios-star/PluckPlay-Releases/releases/latest')
       .then(r => r.ok ? r.json() : null)
       .then(rel => {
         if (rel?.tag_name) {
