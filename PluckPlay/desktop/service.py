@@ -5,6 +5,7 @@ import re
 import sqlite3
 import sys
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from itertools import chain
@@ -456,9 +457,11 @@ class Library:
             variants.sort(key=lambda variant: ('Legendado' in variant['labels'], variant['labels'] != ['Padrão'], len(variant['labels'])))
             tags = catalog.tags_by_media(self.conn, [item['id'] for item in editions])
             categories = [label for group_tags in tags.values() for label in group_tags.get('studio', []) + group_tags.get('genre', [])]
-            related = self.listing({'kind': 'film', 'genre': categories[0] if categories else row['grp'], 'limit': 10})['items']
+            related = self.listing({'kind': 'film', 'genre': categories[0] if categories else row['grp'], 'limit': 48})['items']
+            pool = [item for item in related if item['id'] != title['id']]
+            pool.sort(key=lambda item: zlib.crc32(f"{row['id']}:{item['id']}".encode()))
             return {'title': title, 'seasons': [], 'versions': variants,
-                    'related': [item for item in related if item['id'] != title['id']][:8]}
+                    'related': pool[:8]}
         if series is None and row['kind'] == 'Séries':
             series = self.series_id(row['name'])
             if series:
@@ -479,12 +482,15 @@ class Library:
                              resumeSeason=previous['season'])
             title['favorite'] = self.series_favorite(series['key'])
         if series:
-            related = self.listing({'kind': 'series', 'genre': row['grp'], 'limit': 8})['items']
-            related = [item for item in related if item['id'] != reference][:6]
+            related = self.listing({'kind': 'series', 'genre': row['grp'], 'limit': 36})['items']
+            pool = [item for item in related if item['id'] != reference]
+            pool.sort(key=lambda item: zlib.crc32(f"{reference}:{item['id']}".encode()))
+            related = pool[:6]
         else:
-            related = self.cards(self.conn.execute(f'''SELECT * FROM media WHERE {ACTIVE} AND kind=? AND grp=? AND id<>?
-                ORDER BY (tmdb_poster<>'' OR official_poster<>'' OR logo<>'') DESC,id DESC LIMIT 8''',
-                (row['kind'], row['grp'], row['id'])).fetchall())
+            related = self.cards(self.conn.execute(f'''SELECT * FROM (SELECT * FROM media WHERE {ACTIVE} AND kind=? AND grp=? AND id<>?
+                ORDER BY (tmdb_poster<>'' OR official_poster<>'' OR logo<>'') DESC,id DESC LIMIT 48)''',(row['kind'], row['grp'], row['id'])).fetchall())
+            related.sort(key=lambda item: zlib.crc32(f"{row['id']}:{item['id']}".encode()))
+            related = related[:8]
         return {'title': title, 'seasons': seasons, 'related': related}
 
     def episodes(self, reference, season, offset):

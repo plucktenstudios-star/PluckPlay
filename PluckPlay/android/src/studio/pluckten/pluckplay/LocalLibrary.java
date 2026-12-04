@@ -721,8 +721,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
             try {
                 if (!cursor.moveToFirst()) throw new IOException("Título indisponível.");
                 title = card(db, ref, cursor.getString(0), EPISODE, cursor.getString(1), cursor.getString(2));
-                related = cards(db, "SELECT 's'||id, title, 2, logo, grp FROM shows WHERE grp=? AND id<>? ORDER BY id DESC LIMIT 12",
-                    cursor.getString(2), String.valueOf(show));
+                related = relatedCards(db, true, show, "s:" + fold(cursor.getString(0)), cursor.getString(2), "");
             } finally { cursor.close(); }
             Cursor numbers = db.rawQuery("SELECT season, count(*) FROM media WHERE show=? GROUP BY season ORDER BY season",
                 new String[]{String.valueOf(show)});
@@ -760,9 +759,9 @@ final class LocalLibrary extends SQLiteOpenHelper {
                 mediaKind = cursor.getInt(1);
                 title = card(db, ref, rawTitle, mediaKind, cursor.getString(2), cursor.getString(3));
                 filmKey = cursor.getString(4);
-                related = cards(db, "SELECT 'm'||min(id), min(title), kind, max(logo), min(grp) FROM media WHERE kind=? AND grp=? AND id<>?" +
-                    " GROUP BY CASE WHEN kind=1 AND film_key<>'' THEN film_key ELSE 'id:'||id END ORDER BY max(id) DESC LIMIT 12",
-                    String.valueOf(mediaKind), cursor.getString(3), String.valueOf(id));
+                String safeKey = filmKey == null ? "" : filmKey;
+                String cacheKey = (mediaKind == FILM ? "m:" : "l:") + (safeKey.isEmpty() ? fold(rawTitle) : safeKey);
+                related = relatedCards(db, false, id, cacheKey, cursor.getString(3), safeKey, mediaKind);
             } finally { cursor.close(); }
             if (mediaKind == FILM && filmKey != null && !filmKey.isEmpty()) {
                 Cursor eds = db.rawQuery("SELECT m.id, m.title, p.position, p.duration FROM media m LEFT JOIN progress p ON p.media=m.id" +
@@ -802,6 +801,64 @@ final class LocalLibrary extends SQLiteOpenHelper {
         detail.put("seasons", seasons);
         detail.put("related", related);
         return detail;
+    }
+
+    private JSONArray relatedCards(SQLiteDatabase db, boolean isSeries, long currentId, String cacheKey, String grp, String filmKey) throws JSONException {
+        return relatedCards(db, isSeries, currentId, cacheKey, grp, filmKey, isSeries ? EPISODE : FILM);
+    }
+
+    private JSONArray relatedCards(SQLiteDatabase db, boolean isSeries, long currentId, String cacheKey, String grp, String filmKey, int mediaKind) throws JSONException {
+        if (!isSeries && mediaKind == FILM) {
+            List<String> genres = new ArrayList<>();
+            Cursor gCur = db.rawQuery("SELECT genre FROM media_genres WHERE cache_key=? LIMIT 3", new String[]{cacheKey});
+            try {
+                while (gCur.moveToNext()) genres.add(gCur.getString(0));
+            } finally { gCur.close(); }
+            if (!genres.isEmpty()) {
+                StringBuilder gp = new StringBuilder();
+                String[] gArgs = new String[genres.size() + 2];
+                for (int i = 0; i < genres.size(); i++) {
+                    if (i > 0) gp.append(',');
+                    gp.append('?');
+                    gArgs[i] = genres.get(i);
+                }
+                gArgs[genres.size()] = cacheKey;
+                gArgs[genres.size() + 1] = String.valueOf(currentId);
+                List<String> matchedKeys = new ArrayList<>();
+                Cursor kCur = db.rawQuery(
+                    "SELECT substr(cache_key, 3) FROM media_genres WHERE genre IN (" + gp + ") AND cache_key LIKE 'm:%' AND cache_key<>?" +
+                    " GROUP BY cache_key ORDER BY count(*) DESC, ((max(rowid) * 2654435761 + ?) & 2147483647) LIMIT 12", gArgs);
+                try {
+                    while (kCur.moveToNext()) matchedKeys.add(kCur.getString(0));
+                } finally { kCur.close(); }
+                if (!matchedKeys.isEmpty()) {
+                    StringBuilder kp = new StringBuilder();
+                    String[] kArgs = matchedKeys.toArray(new String[0]);
+                    for (int i = 0; i < kArgs.length; i++) {
+                        if (i > 0) kp.append(',');
+                        kp.append('?');
+                    }
+                    JSONArray byGenre = cards(db,
+                        "SELECT 'm'||min(id), min(title), 1, max(logo), min(grp) FROM media WHERE kind=1 AND film_key IN (" + kp + ") GROUP BY film_key LIMIT 12",
+                        kArgs);
+                    if (byGenre.length() >= 4) return byGenre;
+                }
+            }
+        }
+        String seed = String.valueOf(currentId);
+        if (isSeries) {
+            return cards(db,
+                "SELECT 's'||id, title, 2, logo, grp FROM (SELECT id, title, logo, grp FROM shows WHERE grp=? AND id<>? ORDER BY id DESC LIMIT 90)" +
+                " ORDER BY ((id * 2654435761 + ?) & 2147483647) LIMIT 12",
+                grp, seed, seed);
+        }
+        String safeKey = filmKey == null ? "" : filmKey;
+        return cards(db,
+            "SELECT 'm'||min(id), min(title), kind, max(logo), min(grp) FROM (" +
+            "SELECT id, title, kind, logo, grp, film_key FROM media WHERE kind=? AND grp=? AND id<>? AND (kind<>1 OR film_key<>?) ORDER BY id DESC LIMIT 140)" +
+            " GROUP BY CASE WHEN kind=1 AND film_key<>'' THEN film_key ELSE 'id:'||id END" +
+            " ORDER BY ((min(id) * 2654435761 + ?) & 2147483647) LIMIT 12",
+            String.valueOf(mediaKind), grp, seed, safeKey, seed);
     }
 
     private static JSONArray versionLabels(String rawTitle) {
