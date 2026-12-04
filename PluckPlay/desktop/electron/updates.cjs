@@ -8,7 +8,7 @@ const path = require('node:path')
 const { Readable } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 
-const repository = 'plucktenstudios-star/PluckPlay'
+const repository = 'plucktenstudios-star/PluckPlay-Releases'
 const api = `https://api.github.com/repos/${repository}/releases?per_page=15`
 const download = `https://github.com/${repository}/releases/download/`
 const versionPattern = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-preview\.(\d{1,6}))?$/

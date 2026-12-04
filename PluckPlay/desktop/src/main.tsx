@@ -624,7 +624,7 @@ function App() {
       }
     }
     if (changed) {
-      const sorted = [...nextMap.values()].sort((a, b) => b.updated - a.updated).slice(0, 20)
+      const sorted = [...nextMap.values()].sort((a, b) => b.updated - a.updated).slice(0, 10)
       persistCloudState({ ...latestState, watching: sorted })
     }
   }, [home?.watching, persistCloudState])
@@ -908,7 +908,7 @@ function App() {
         resumeLabel: w.resumeLabel,
         genres: [],
       }))
-    return [...local, ...remote]
+    return [...local, ...remote].slice(0, 10)
   }, [home?.watching, cloudState.watching])
 
   const currentAvatar = activeProfile ? avatarById(activeProfile.avatar) : null

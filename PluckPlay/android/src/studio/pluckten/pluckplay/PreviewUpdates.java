@@ -13,7 +13,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class PreviewUpdates {
-    private static final String REPOSITORY = "plucktenstudios-star/PluckPlay";
+    private static final String REPOSITORY = "plucktenstudios-star/PluckPlay-Releases";
     private static final String API = "https://api.github.com/repos/" + REPOSITORY + "/releases?per_page=15";
     private static final String DOWNLOAD = "https://github.com/" + REPOSITORY + "/releases/download/";
     private static final Pattern APK = Pattern.compile("PluckPlay-Android-(?:Preview-([1-9][0-9]{0,7})|([0-9]{1,3})\\.([0-9]{1,2})\\.([0-9]{1,2}))\\.apk");

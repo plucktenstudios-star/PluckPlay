@@ -1,4 +1,4 @@
-const REPO = 'plucktenstudios-star/PluckPlay';
+const REPO = 'plucktenstudios-star/PluckPlay-Releases';
 const FALLBACK = {
   apk: `https://github.com/${REPO}/releases/latest`,
   win: `https://github.com/${REPO}/releases/latest`,

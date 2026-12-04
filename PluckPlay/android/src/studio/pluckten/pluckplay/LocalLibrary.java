@@ -613,7 +613,7 @@ final class LocalLibrary extends SQLiteOpenHelper {
             " s.title, s.logo FROM progress p JOIN media m ON m.id=p.media LEFT JOIN shows s ON s.id=m.show" +
             " WHERE p.duration>0 AND p.position < p.duration*0.95 ORDER BY p.updated DESC LIMIT 30", null);
         try {
-            while (cursor.moveToNext() && items.length() < 12) {
+            while (cursor.moveToNext() && items.length() < 10) {
                 long show = cursor.getLong(5);
                 double fraction = Math.max(0.02, Math.min(1, cursor.getDouble(8) / cursor.getDouble(9)));
                 JSONObject item;

@@ -142,7 +142,7 @@ export function loadLocalProfileState(email: string, profileId: string): Profile
       const parsed = JSON.parse(raw) as Partial<ProfileCloudState>
       return {
         favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 30) : [],
-        watching: Array.isArray(parsed.watching) ? parsed.watching.slice(0, 20) : [],
+        watching: Array.isArray(parsed.watching) ? parsed.watching.slice(0, 10) : [],
       }
     }
   } catch { /* Ignora cache inválido. */ }
@@ -153,7 +153,7 @@ export function saveLocalProfileState(email: string, profileId: string, state: P
   try {
     localStorage.setItem(stateStorageKey(email, profileId), JSON.stringify({
       favorites: state.favorites.slice(0, 30),
-      watching: state.watching.slice(0, 20),
+      watching: state.watching.slice(0, 10),
     }))
   } catch { /* Ignora erro de disco. */ }
 }
@@ -175,7 +175,7 @@ export async function fetchCloudProfileState(
     const raw = data?.user_metadata?.pluckplay_state?.[profileId]
     const clean: ProfileCloudState = {
       favorites: Array.isArray(raw?.favorites) ? raw.favorites.slice(0, 30) : [],
-      watching: Array.isArray(raw?.watching) ? raw.watching.slice(0, 20) : [],
+      watching: Array.isArray(raw?.watching) ? raw.watching.slice(0, 10) : [],
     }
     saveLocalProfileState(email, profileId, clean)
     return clean
@@ -195,7 +195,7 @@ export function saveCloudProfileState(
 ): Promise<boolean> {
   const clean: ProfileCloudState = {
     favorites: state.favorites.slice(0, 30),
-    watching: state.watching.slice(0, 20),
+    watching: state.watching.slice(0, 10),
   }
   saveLocalProfileState(email, profileId, clean)
   if (!accessToken || !apikey || !profileId) return Promise.resolve(false)

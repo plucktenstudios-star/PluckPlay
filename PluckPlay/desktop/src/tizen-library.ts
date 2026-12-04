@@ -351,7 +351,7 @@ export function tizenLibrary(
           card.resumeLabel = `Restam ${left} min`
           watching.push(card)
         }
-        if (watching.length >= 12) break
+        if (watching.length >= 10) break
       }
 
       const around = films.filter(f => f.poster).slice(0, 12)

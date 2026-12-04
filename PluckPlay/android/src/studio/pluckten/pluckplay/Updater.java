@@ -10,9 +10,17 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -65,30 +73,143 @@ final class Updater {
         return busy;
     }
 
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable roundedBox(int fill, int stroke, int radiusPx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radiusPx);
+        if (stroke != 0) d.setStroke(2, stroke);
+        return d;
+    }
+
+    private static StateListDrawable pillButtonBg(boolean primary) {
+        StateListDrawable states = new StateListDrawable();
+        int normal = primary ? 0xFF7C3AED : 0x1AFFFFFF;
+        int focused = primary ? 0xFF8B5CF6 : 0x33FFFFFF;
+        int stroke = primary ? 0x55FFFFFF : 0x2EFFFFFF;
+        states.addState(new int[]{android.R.attr.state_focused}, roundedBox(focused, 0xFFFFFFFF, 999));
+        states.addState(new int[]{android.R.attr.state_pressed}, roundedBox(focused, stroke, 999));
+        states.addState(new int[]{}, roundedBox(normal, stroke, 999));
+        return states;
+    }
+
+    private LinearLayout glassCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(22), dp(20), dp(22), dp(18));
+        card.setBackground(roundedBox(0xF212101C, 0x38FFFFFF, dp(22)));
+        return card;
+    }
+
+    private TextView badgeView(String text) {
+        TextView badge = new TextView(activity);
+        badge.setText(text);
+        badge.setTextSize(11);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setTextColor(0xFFD8CCFF);
+        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        badge.setBackground(roundedBox(0x2E8B5CF6, 0x55A78BFA, dp(99)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.bottomMargin = dp(10);
+        badge.setLayoutParams(lp);
+        return badge;
+    }
+
+    private TextView titleView(String text) {
+        TextView title = new TextView(activity);
+        title.setText(text);
+        title.setTextSize(19);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFFF5F4FB);
+        return title;
+    }
+
+    private TextView bodyView(String text) {
+        TextView body = new TextView(activity);
+        body.setText(text);
+        body.setTextSize(14);
+        body.setTextColor(0xFFABA8C0);
+        body.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        body.setLayoutParams(lp);
+        return body;
+    }
+
+    private Button actionButton(String text, boolean primary) {
+        Button btn = new Button(activity);
+        btn.setText(text);
+        btn.setAllCaps(false);
+        btn.setTextSize(14);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextColor(Color.WHITE);
+        btn.setPadding(dp(18), 0, dp(18), 0);
+        btn.setBackground(pillButtonBg(primary));
+        return btn;
+    }
+
+    private AlertDialog showGlassDialog(LinearLayout card, boolean cancelable) {
+        AlertDialog dialog = new AlertDialog.Builder(activity).setView(card).setCancelable(cancelable).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+        dialog.show();
+        return dialog;
+    }
+
     void offer(PreviewUpdates.Release release) {
         if (!uiAlive()) return;
         String label = release.versionName != null && !release.versionName.isEmpty() ? "v" + release.versionName : "nova versão";
-        new AlertDialog.Builder(activity).setTitle("Atualização disponível (" + label + ")")
-            .setMessage("A versão " + label + " do PluckPlay está pronta. Seus favoritos, playlists e histórico continuam salvos.")
-            .setNegativeButton("Mais tarde", null)
-            .setPositiveButton("Atualizar agora", (dialog, which) -> download(release)).show();
+        LinearLayout card = glassCard();
+        card.addView(badgeView("ATUALIZAÇÃO DISPONÍVEL"));
+        card.addView(titleView("PluckPlay " + label));
+        card.addView(bodyView("A versão " + label + " está pronta. Seus favoritos, playlists e histórico continuam salvos."));
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(-1, -2);
+        actionsLp.topMargin = dp(18);
+        actions.setLayoutParams(actionsLp);
+
+        Button later = actionButton("Mais tarde", false);
+        Button updateNow = actionButton("Atualizar agora", true);
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(-2, dp(42));
+        laterLp.rightMargin = dp(10);
+        actions.addView(later, laterLp);
+        actions.addView(updateNow, new LinearLayout.LayoutParams(-2, dp(42)));
+        card.addView(actions);
+
+        AlertDialog dialog = showGlassDialog(card, true);
+        later.setOnClickListener(v -> dialog.dismiss());
+        updateNow.setOnClickListener(v -> {
+            dialog.dismiss();
+            download(release);
+        });
+        updateNow.requestFocus();
     }
 
     private void download(PreviewUpdates.Release release) {
-        if (busy) return;
+        if (busy || !uiAlive()) return;
         busy = true;
-        LinearLayout layout = new LinearLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(20 * activity.getResources().getDisplayMetrics().density);
-        layout.setPadding(pad, pad / 2, pad, 0);
+        LinearLayout card = glassCard();
+        card.addView(badgeView("BAIXANDO ATUALIZAÇÃO"));
+        card.addView(titleView("Atualizando o PluckPlay"));
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         bar.setIndeterminate(true);
-        TextView label = new TextView(activity);
-        label.setText("Baixando…");
-        layout.addView(bar);
-        layout.addView(label);
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Atualizando o PluckPlay").setView(layout).setCancelable(false).show();
+        bar.getProgressDrawable().setColorFilter(0xFFA78BFA, PorterDuff.Mode.SRC_IN);
+        bar.getIndeterminateDrawable().setColorFilter(0xFF22D3EE, PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(8));
+        barLp.topMargin = dp(16);
+        barLp.bottomMargin = dp(10);
+        card.addView(bar, barLp);
+        TextView label = bodyView("Conectando ao servidor…");
+        card.addView(label);
+        AlertDialog dialog = showGlassDialog(card, false);
         new Thread(() -> {
             File target = new File(new File(activity.getCacheDir(), "updates"), "PluckPlay-Preview-" + release.version + ".apk");
             try {
@@ -113,8 +234,13 @@ final class Updater {
                             final long done = received;
                             activity.runOnUiThread(() -> {
                                 if (!uiAlive()) return;
-                                if (percent >= 0) { bar.setIndeterminate(false); bar.setProgress(percent); }
-                                label.setText(String.format("Baixando… %.1f MB", done / 1048576.0));
+                                if (percent >= 0) {
+                                    bar.setIndeterminate(false);
+                                    bar.setProgress(percent);
+                                    label.setText(String.format("Baixando… %d%% (%.1f MB)", percent, done / 1048576.0));
+                                } else {
+                                    label.setText(String.format("Baixando… %.1f MB", done / 1048576.0));
+                                }
                             });
                         }
                     }
@@ -211,18 +337,39 @@ final class Updater {
         if (pending == null || !uiAlive()) return;
         if (!pending.isFile()) { setPending(null); return; }
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(activity).setTitle("Permitir atualizações")
-                .setMessage("Para instalar a nova versão, permita que o PluckPlay instale apps. Ative a opção e volte para o PluckPlay.")
-                .setNegativeButton("Cancelar", (dialog, which) -> setPending(null))
-                .setPositiveButton("Abrir ajustes", (dialog, which) -> {
-                    try {
-                        activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + activity.getPackageName())));
-                    } catch (RuntimeException unavailable) {
-                        setPending(null);
-                        toast("Abra os ajustes do Android e permita que o PluckPlay instale apps.");
-                    }
-                }).show();
+            LinearLayout card = glassCard();
+            card.addView(badgeView("PERMISSÃO NECESSÁRIA"));
+            card.addView(titleView("Permitir atualizações"));
+            card.addView(bodyView("Para instalar a nova versão, permita que o PluckPlay instale apps. Ative a opção e volte para o PluckPlay."));
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.END);
+            LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(-1, -2);
+            actionsLp.topMargin = dp(18);
+            actions.setLayoutParams(actionsLp);
+            Button cancel = actionButton("Cancelar", false);
+            Button open = actionButton("Abrir ajustes", true);
+            LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(-2, dp(42));
+            cancelLp.rightMargin = dp(10);
+            actions.addView(cancel, cancelLp);
+            actions.addView(open, new LinearLayout.LayoutParams(-2, dp(42)));
+            card.addView(actions);
+            AlertDialog dialog = showGlassDialog(card, true);
+            cancel.setOnClickListener(v -> {
+                setPending(null);
+                dialog.dismiss();
+            });
+            open.setOnClickListener(v -> {
+                dialog.dismiss();
+                try {
+                    activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName())));
+                } catch (RuntimeException unavailable) {
+                    setPending(null);
+                    toast("Abra os ajustes do Android e permita que o PluckPlay instale apps.");
+                }
+            });
+            open.requestFocus();
             return;
         }
         File apk = pending;
