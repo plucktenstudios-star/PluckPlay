@@ -20,10 +20,12 @@ final class PreviewUpdates {
 
     static final class Release {
         final long version;
+        final String versionName;
         final String url;
 
-        Release(long version, String url) {
+        Release(long version, String versionName, String url) {
             this.version = version;
+            this.versionName = versionName;
             this.url = url;
         }
     }
@@ -67,9 +69,15 @@ final class PreviewUpdates {
                 String url = DOWNLOAD + tag + "/" + name;
                 if (!url.equals(asset.optString("browser_download_url"))) continue;
                 long version;
-                if (match.group(1) != null) version = Long.parseLong(match.group(1));
-                else version = Long.parseLong(match.group(2)) * 10_000L + Long.parseLong(match.group(3)) * 100L + Long.parseLong(match.group(4));
-                if (version > installed && (newest == null || version > newest.version)) newest = new Release(version, url);
+                String versionName;
+                if (match.group(1) != null) {
+                    version = Long.parseLong(match.group(1));
+                    versionName = "Preview " + match.group(1);
+                } else {
+                    version = Long.parseLong(match.group(2)) * 10_000L + Long.parseLong(match.group(3)) * 100L + Long.parseLong(match.group(4));
+                    versionName = match.group(2) + "." + match.group(3) + "." + match.group(4);
+                }
+                if (version > installed && (newest == null || version > newest.version)) newest = new Release(version, versionName, url);
             }
         }
         return newest;

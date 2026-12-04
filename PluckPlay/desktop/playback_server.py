@@ -40,7 +40,7 @@ def connect(url, hosts):
         except OSError:
             sock.close()
             continue
-        connection = http.client.HTTPConnection(target.hostname, port, timeout=18)
+        connection = (http.client.HTTPSConnection if secure else http.client.HTTPConnection)(target.hostname, port, timeout=18)
         connection.sock = sock
         path = target.path or '/'
         if target.query:
@@ -80,6 +80,8 @@ def make_handler(database, hosts, concurrency):
     sessions = BoundedSemaphore(concurrency)
 
     class Playback(BaseHTTPRequestHandler):
+        timeout = 30
+
         def log_message(self, *args):
             pass
 
@@ -159,6 +161,7 @@ def main():
         parser.error('Confira o mapa privado e as opções de porta e concorrência.')
     hosts = {host.strip().lower() for host in args.upstream}
     with ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(args.database, hosts, args.concurrency)) as server:
+        server.daemon_threads = True
         print(f'PluckPlay playback em 127.0.0.1:{args.port}', flush=True)
         server.serve_forever()
 

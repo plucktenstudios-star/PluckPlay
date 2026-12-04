@@ -1,7 +1,8 @@
 const { app, dialog, ipcMain, net, shell } = require('electron')
 const { spawn } = require('node:child_process')
+const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
-const { constants: fsConstants, createWriteStream, existsSync } = require('node:fs')
+const { constants: fsConstants, createReadStream, createWriteStream, existsSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { Readable } = require('node:stream')
@@ -47,7 +48,9 @@ function selectUpdate(releases, installed, publicMode) {
       const selectedIsSetup = Boolean(selected?.url.endsWith('-Setup.exe'))
       if (order < 0 || (order === 0 && (!isSetup || selectedIsSetup))) continue
       newest = version
-      selected = { version: match[1], url }
+      const shaName = asset.name.replace(/\.(?:exe|zip)$/, '.sha256')
+      const shaAsset = release.assets.find(item => item?.state === 'uploaded' && item?.name === shaName && item?.browser_download_url === `${download}${tag}/${shaName}`)
+      selected = { version: match[1], url, sha256Url: shaAsset ? shaAsset.browser_download_url : null }
     }
   }
   return selected
@@ -101,11 +104,19 @@ async function downloadAndApply(window, update) {
       signal: AbortSignal.timeout(10 * 60_000),
     })
     if (!response.ok || !response.body) throw new Error('Não foi possível baixar a atualização.')
+    const maxDownloadBytes = 450 * 1024 * 1024
     const total = Number(response.headers.get('content-length') || 0)
+    if (total > maxDownloadBytes) throw new Error('O arquivo de atualização ultrapassou o tamanho permitido.')
     let received = 0
+    const hasher = createHash('sha256')
     const reader = Readable.fromWeb(response.body)
     reader.on('data', chunk => {
       received += chunk.length
+      if (received > maxDownloadBytes) {
+        reader.destroy(new Error('O arquivo de atualização ultrapassou o tamanho permitido.'))
+        return
+      }
+      hasher.update(chunk)
       if (!window.isDestroyed() && total > 0) {
         const fraction = Math.min(1, received / total)
         window.setProgressBar(fraction)
@@ -113,6 +124,19 @@ async function downloadAndApply(window, update) {
       }
     })
     await pipeline(reader, createWriteStream(archive))
+
+    if (update.sha256Url) {
+      const shaResponse = await net.fetch(update.sha256Url, {
+        headers: { Accept: 'text/plain' }, credentials: 'omit', redirect: 'follow',
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!shaResponse.ok) throw new Error('Não foi possível verificar a integridade da atualização.')
+      const expectedMatch = /\b([a-f0-9]{64})\b/i.exec(await shaResponse.text())
+      const actualHash = hasher.digest('hex')
+      if (!expectedMatch || expectedMatch[1].toLowerCase() !== actualHash) {
+        throw new Error('Falha na verificação SHA-256 do arquivo de atualização.')
+      }
+    }
 
     if (isInstaller) {
       if (!window.isDestroyed()) {

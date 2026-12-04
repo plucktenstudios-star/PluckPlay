@@ -33,7 +33,7 @@ export function clearSession() {
   try { localStorage.removeItem(STORAGE_KEY) } catch { /* Ignora erro de disco. */ }
 }
 
-async function tokenRequest(grantType: 'password' | 'refresh_token', body: Record<string, string>, apikey: string): Promise<AuthSession> {
+async function tokenRequest(grantType: 'password' | 'refresh_token', body: Record<string, string>, apikey: string, fallbackEmail = ''): Promise<AuthSession> {
   let response: Response
   try {
     response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/token?grant_type=${grantType}`, {
@@ -69,25 +69,37 @@ async function tokenRequest(grantType: 'password' | 'refresh_token', body: Recor
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
     expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,
-    email: data.user?.email || body.email || '',
+    email: data.user?.email || body.email || fallbackEmail,
   }
   saveSession(session)
   return session
 }
 
 export function loginWithPassword(email: string, password: string, apikey: string): Promise<AuthSession> {
-  return tokenRequest('password', { email: email.trim(), password }, apikey)
+  return tokenRequest('password', { email: email.trim(), password }, apikey, email.trim())
 }
 
+let refreshInFlight: Promise<AuthSession | null> | null = null
+
 export async function refreshSession(session: AuthSession, apikey: string): Promise<AuthSession | null> {
-  if (session.expiresAt > Date.now() + 60_000) return session
-  try {
-    return await tokenRequest('refresh_token', { refresh_token: session.refreshToken }, apikey)
-  } catch (error) {
-    if (error instanceof Error && error.message === 'Não foi possível conectar ao servidor.') return session
-    clearSession()
-    return null
-  }
+  const latest = loadSession()
+  const current = latest && latest.email === session.email && latest.expiresAt > session.expiresAt ? latest : session
+  if (current.expiresAt > Date.now() + 60_000) return current
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    try {
+      return await tokenRequest('refresh_token', { refresh_token: current.refreshToken }, apikey, current.email)
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Não foi possível conectar ao servidor.') {
+        return current.expiresAt > Date.now() ? current : null
+      }
+      clearSession()
+      return null
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
 }
 
 export async function fetchRemoteCatalogUrl(accessToken: string, apikey: string): Promise<string> {

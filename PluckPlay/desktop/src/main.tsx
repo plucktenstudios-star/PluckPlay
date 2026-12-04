@@ -1,6 +1,6 @@
 import '@fontsource-variable/manrope'
 import './styles.css'
-import { ArrowDown, ArrowLeft, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Link,
+import { ArrowDown, ArrowLeft, Bookmark, Check, ChevronLeft, ChevronRight, Eye, EyeOff, Link,
   LogOut, FolderOpen, Info, MonitorPlay, Pencil, Play, Plus, QrCode, RefreshCw, Search, Settings, Trash2, User, Users, X } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import qrcode from 'qrcode-generator'
@@ -37,17 +37,27 @@ if (isLiteTv) document.documentElement.classList.add('lite-tv')
 const tizenKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PLUCKPLAY_KEY || ''
 
 function iosFetchText(url: string): Promise<string> {
+  const fetchHandler = webkitHandlers?.pluckFetch
+  if (!fetchHandler) return Promise.reject(new Error('iOS fetch handler indisponível'))
   return new Promise((resolve, reject) => {
     const id = 'f' + Math.random().toString(36).slice(2)
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pluckplay:ios-fetch', onDone)
+    }
+    const timer = window.setTimeout(() => {
+      cleanup()
+      reject(new Error('Tempo limite excedido ao baixar playlist'))
+    }, 30_000)
     const onDone = (e: Event) => {
       const detail = (e as CustomEvent<{ id: string; text?: string; error?: string }>).detail
       if (!detail || detail.id !== id) return
-      window.removeEventListener('pluckplay:ios-fetch', onDone)
+      cleanup()
       if (detail.error) reject(new Error(detail.error))
       else resolve(detail.text ?? '')
     }
     window.addEventListener('pluckplay:ios-fetch', onDone)
-    webkitHandlers?.pluckFetch?.postMessage({ id, url })
+    fetchHandler.postMessage({ id, url })
   })
 }
 
@@ -58,7 +68,6 @@ const tizenLocal = isIos
     : undefined
 if (tizenLocal) {
   setCloudLookup(tizenLocal.enrichTitle)
-  if (isTizen) document.documentElement.classList.add('lite-tv')
 }
 const api = online ?? androidLocal ?? tizenLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
@@ -119,7 +128,7 @@ function DetailView({ value, back, open, play, favorite }: {
   const [metadata, setMetadata] = useState<TitleMetadata>({})
   const [checked, setChecked] = useState(false)
   const { id, kind, overview, poster, backdrop, rating } = value.title
-  const enrich = online?.enrichTitle ?? androidLocal?.enrichTitle ?? connected?.enrichTitle
+  const enrich = online?.enrichTitle ?? androidLocal?.enrichTitle ?? tizenLocal?.enrichTitle ?? connected?.enrichTitle
   const fetchDetails = Boolean(enrich && kind !== 'live' && (!overview || !poster || !backdrop || !rating))
   const item = { ...value.title, ...metadata }
   if (value.seasons.length) item.runtime = value.title.runtime
@@ -516,6 +525,22 @@ function App() {
     return () => { active = false }
   }, [])
 
+  const ensureSession = useCallback(async (current: AuthSession | null): Promise<AuthSession | null> => {
+    if (!current || !supabaseKey) return null
+    const valid = await refreshSession(current, supabaseKey)
+    if (!valid) {
+      setSession(null)
+      return null
+    }
+    if (valid.accessToken !== current.accessToken || valid.refreshToken !== current.refreshToken) {
+      setSession(valid)
+    }
+    return valid
+  }, [supabaseKey])
+
+  const cloudStateRef = useRef<ProfileCloudState>(cloudState)
+  cloudStateRef.current = cloudState
+
   useEffect(() => {
     if (!session) {
       setProfiles([])
@@ -529,7 +554,7 @@ function App() {
     let active = true
     setProfilesLoading(true)
     void (async () => {
-      const valid = await refreshSession(session, supabaseKey)
+      const valid = await ensureSession(session)
       if (!active || !valid) {
         if (active) setProfilesLoading(false)
         return
@@ -544,7 +569,7 @@ function App() {
       setProfilesLoading(false)
     })()
     return () => { active = false }
-  }, [session, supabaseKey])
+  }, [session?.email, supabaseKey, ensureSession])
 
   useEffect(() => {
     if (!session || !activeProfile || !supabaseKey) {
@@ -555,27 +580,29 @@ function App() {
     setCloudState(cached)
     let active = true
     void (async () => {
-      const valid = await refreshSession(session, supabaseKey)
+      const valid = await ensureSession(session)
       if (!active || !valid) return
       const remote = await fetchCloudProfileState(valid.accessToken, supabaseKey, valid.email, activeProfile.id)
       if (active && remote) setCloudState(remote)
     })()
     return () => { active = false }
-  }, [session, activeProfile, supabaseKey])
+  }, [session?.email, activeProfile?.id, supabaseKey, ensureSession])
 
   const persistCloudState = useCallback((next: ProfileCloudState) => {
+    cloudStateRef.current = next
     setCloudState(next)
     if (!session || !activeProfile || !supabaseKey) return
     void (async () => {
-      const valid = await refreshSession(session, supabaseKey)
+      const valid = await ensureSession(session)
       if (valid) await saveCloudProfileState(valid.accessToken, supabaseKey, valid.email, activeProfile.id, next)
     })()
-  }, [session, activeProfile, supabaseKey])
+  }, [session, activeProfile, supabaseKey, ensureSession])
 
   useEffect(() => {
     if (!home?.watching.length || !session || !activeProfile || !supabaseKey) return
+    const latestState = cloudStateRef.current
     let changed = false
-    const nextMap = new Map(cloudState.watching.map(w => [w.key, w]))
+    const nextMap = new Map(latestState.watching.map(w => [w.key, w]))
     for (const item of home.watching) {
       if (item.kind === 'live' || !item.progress) continue
       const key = mediaSyncKey(item.kind, item.title)
@@ -590,9 +617,9 @@ function App() {
     }
     if (changed) {
       const sorted = [...nextMap.values()].sort((a, b) => b.updated - a.updated).slice(0, 20)
-      persistCloudState({ ...cloudState, watching: sorted })
+      persistCloudState({ ...latestState, watching: sorted })
     }
-  }, [home?.watching])
+  }, [home?.watching, persistCloudState])
 
   useEffect(() => {
     if (!authReady || (supabaseKey && (!session || !activeProfile))) return
@@ -611,7 +638,7 @@ function App() {
           autoBootAttempted.current = true
           setBootstrapping(true)
           void (async () => {
-            const valid = await refreshSession(session, supabaseKey)
+            const valid = await ensureSession(session)
             const remoteUrl = valid ? await fetchRemoteCatalogUrl(valid.accessToken, supabaseKey) : ''
             if (!remoteUrl) return
             await api.importUrl(remoteUrl)
@@ -628,7 +655,7 @@ function App() {
       })
       .catch(() => { if (current) setHomeError(true) })
     return () => { current = false }
-  }, [revision, authReady, supabaseKey, session, activeProfile])
+  }, [revision, authReady, supabaseKey, session?.email, activeProfile?.id, ensureSession])
   useEffect(() => {
     if (!kind) return
     let current = true
@@ -822,7 +849,7 @@ function App() {
           saveProfiles(session.email, next)
           setProfiles(next)
           void (async () => {
-            const valid = await refreshSession(session, supabaseKey)
+            const valid = await ensureSession(session)
             if (valid) await saveCloudProfiles(valid.accessToken, supabaseKey, valid.email, next)
           })()
         }} />
@@ -869,7 +896,7 @@ function App() {
                 {!publicMode && <div className="feature-actions">
                   <button className="primary-button" disabled={busy} onClick={() => perform(async () => {
                     localStorage.removeItem('pluckplay-cleared')
-                    const valid = session && supabaseKey ? await refreshSession(session, supabaseKey) : null
+                    const valid = await ensureSession(session)
                     const remoteUrl = valid ? await fetchRemoteCatalogUrl(valid.accessToken, supabaseKey) : ''
                     if (!remoteUrl) throw new Error('Nenhum catálogo padrão configurado no Supabase ainda. Use Importar por link.')
                     return api.importUrl(remoteUrl)
@@ -906,6 +933,7 @@ function App() {
               }}><Users size={17} /> Trocar perfil</button>}
               {supabaseKey && session && <button className="quiet-button" onClick={() => {
                 clearSession()
+                autoBootAttempted.current = false
                 setSession(null)
                 setActiveProfile(null)
                 setHome(undefined)
@@ -924,7 +952,7 @@ function App() {
               <span>Sincronizados na conta</span>
             </div>
             <div className="settings-stat">
-              <strong>{androidDemo?.isLiteMode?.() ? 'Modo leve TV' : androidLocal ? 'Android / TV' : 'Windows + VLC'}</strong>
+              <strong>{androidDemo?.isLiteMode?.() ? 'Modo leve TV' : androidLocal ? 'Android / TV' : isTizen ? 'Samsung Tizen TV' : isIos ? 'iOS / Apple' : 'Windows + VLC'}</strong>
               <span>Plataforma e player</span>
             </div>
           </div>
@@ -953,8 +981,8 @@ function App() {
               if (androidDemo?.checkUpdates) androidDemo.checkUpdates()
               else void connected?.checkUpdates?.().catch(() => notify('Não foi possível consultar as versões agora.'))
             }}><span className="settings-card-icon"><ArrowDown size={20} /></span><span className="settings-card-body"><strong>Verificar atualizações</strong><small>Versão instalada: {androidDemo?.version?.() || pkg.version}</small></span></button>}
-            {!androidLocal && <button className="settings-card" aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
-              onClick={() => connected ? setShowPlaybackSettings(value => !value) : notify('Os ajustes do player ficam disponíveis na sua biblioteca.')}>
+            {Boolean(connected) && <button className="settings-card" aria-expanded={showPlaybackSettings} aria-controls="playback-settings"
+              onClick={() => setShowPlaybackSettings(value => !value)}>
               <span className="settings-card-icon"><MonitorPlay size={20} /></span><span className="settings-card-body"><strong>Player (VLC)</strong><small>Gerencie o VLC usado na reprodução.</small></span>
             </button>}
             <button className="settings-card" onClick={() => navigate('mine')}>
@@ -1013,6 +1041,7 @@ function App() {
       <form className="link-form" onSubmit={event => {
         event.preventDefault()
         setLinkOpen(false)
+        localStorage.removeItem('pluckplay-cleared')
         void perform(() => api.importUrl(linkAddress.trim()))
       }}>
         <h2 id="link-title">Importar por link</h2>

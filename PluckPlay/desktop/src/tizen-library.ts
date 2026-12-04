@@ -478,14 +478,29 @@ export function tizenLibrary(
         const input = document.createElement('input')
         input.type = 'file'
         input.accept = '.m3u,.m3u8,text/plain'
+        let settled = false
+        const done = (fn: () => void) => {
+          if (settled) return
+          settled = true
+          window.removeEventListener('focus', onFocus)
+          fn()
+        }
+        const onFocus = () => {
+          window.setTimeout(() => {
+            if (!input.files?.length) done(() => resolve(null))
+          }, 400)
+        }
+        input.addEventListener('cancel', () => done(() => resolve(null)))
         input.onchange = async () => {
           const file = input.files?.[0]
-          if (!file) { resolve(null); return }
+          if (!file) { done(() => resolve(null)); return }
           try {
             const text = await file.text()
-            resolve(await importM3uText(`file:${file.name}`, text))
-          } catch (e) { reject(e) }
+            const msg = await importM3uText(`file:${file.name}`, text)
+            done(() => resolve(msg))
+          } catch (e) { done(() => reject(e)) }
         }
+        window.addEventListener('focus', onFocus, { once: true })
         input.click()
       })
     },
@@ -540,11 +555,11 @@ export function tizenLibrary(
         if (!m || m.kind === 'live') return {}
         rawTitle = m.title
       }
-      const cacheKey = `${isSeries ? 's' : 'm'}:${fold(rawTitle)}`
+      const { title, year } = cleanTmdbQuery(rawTitle)
+      const cacheKey = `${isSeries ? 's' : 'm'}:${fold(title || rawTitle)}`
       const cached = await getOne<{ cacheKey: string; payload: TitleMetadata; full: boolean }>(readTx.objectStore('tmdb'), cacheKey)
       if (cached && (!full || cached.full)) return cached.payload
 
-      const { title, year } = cleanTmdbQuery(rawTitle)
       if (!title) return {}
       const params = new URLSearchParams({ title, kind: isSeries ? 'series' : 'film' })
       if (year) params.set('year', year)

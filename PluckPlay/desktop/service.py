@@ -160,8 +160,9 @@ class MetadataLookup:
 
 
 def remote_tmdb(name, kind):
-    config_path = Path(__file__).resolve().parent / 'tmdb-proxy.json'
-    if not config_path.is_file():
+    candidates = (Path.cwd() / 'tmdb-proxy.json', Path(__file__).resolve().parent / 'tmdb-proxy.json')
+    config_path = next((path for path in candidates if path.is_file()), None)
+    if config_path is None:
         return {}
     try:
         key = json.loads(config_path.read_text(encoding='utf-8')).get('publishableKey', '')

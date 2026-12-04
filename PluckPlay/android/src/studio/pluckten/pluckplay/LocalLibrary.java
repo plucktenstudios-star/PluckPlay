@@ -19,9 +19,11 @@ import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -475,12 +477,10 @@ final class LocalLibrary extends SQLiteOpenHelper {
         return item;
     }
 
-    private void applyTmdbCache(SQLiteDatabase db, JSONObject item, String title, boolean isSeries) throws JSONException {
-        Cursor cursor = db.rawQuery("SELECT payload FROM tmdb_cache WHERE cache_key=?",
-            new String[]{(isSeries ? "s:" : "m:") + fold(title)});
+    private static void applyTmdbPayload(JSONObject item, String raw) {
+        if (raw == null || raw.isEmpty()) return;
         try {
-            if (!cursor.moveToFirst()) return;
-            JSONObject cached = new JSONObject(cursor.getString(0));
+            JSONObject cached = new JSONObject(raw);
             for (String field : new String[]{"poster", "backdrop", "overview", "year", "runtime", "certification"}) {
                 String value = cached.optString(field, "");
                 if (!value.isEmpty() && (!item.has(field) || item.optString(field).isEmpty())) item.put(field, value);
@@ -488,17 +488,85 @@ final class LocalLibrary extends SQLiteOpenHelper {
             if (cached.has("rating") && !item.has("rating")) item.put("rating", cached.getDouble("rating"));
             if (cached.has("genres")) item.put("genres", cached.getJSONArray("genres"));
         } catch (JSONException ignored) { /* Cache corrompido é ignorado. */ }
-        finally { cursor.close(); }
     }
 
-    /** Lê linhas "ref, title, kind, logo, grp" de um cursor e monta os cards. */
+    private void applyTmdbCache(SQLiteDatabase db, JSONObject item, String title, boolean isSeries) throws JSONException {
+        Cursor cursor = db.rawQuery("SELECT payload FROM tmdb_cache WHERE cache_key=?",
+            new String[]{(isSeries ? "s:" : "m:") + fold(title)});
+        try {
+            if (cursor.moveToFirst()) applyTmdbPayload(item, cursor.getString(0));
+        } finally { cursor.close(); }
+    }
+
+    /** Lê linhas "ref, title, kind, logo, grp" de um cursor e monta os cards em lote (evita N+1). */
     private JSONArray cards(SQLiteDatabase db, String sql, String... args) throws JSONException {
-        JSONArray items = new JSONArray();
+        List<String[]> rows = new ArrayList<>();
+        List<Integer> kinds = new ArrayList<>();
         Cursor cursor = db.rawQuery(sql, args);
         try {
-            while (cursor.moveToNext())
-                items.put(card(db, cursor.getString(0), cursor.getString(1), cursor.getInt(2), cursor.getString(3), cursor.getString(4)));
+            while (cursor.moveToNext()) {
+                rows.add(new String[]{cursor.getString(0), cursor.getString(1), cursor.getString(3), cursor.getString(4)});
+                kinds.add(cursor.getInt(2));
+            }
         } finally { cursor.close(); }
+        JSONArray items = new JSONArray();
+        if (rows.isEmpty()) return items;
+
+        Set<String> favSet = new HashSet<>();
+        StringBuilder favPlaceholders = new StringBuilder();
+        String[] favArgs = new String[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            if (i > 0) favPlaceholders.append(',');
+            favPlaceholders.append('?');
+            favArgs[i] = rows.get(i)[0];
+        }
+        Cursor favCur = db.rawQuery("SELECT ref FROM favorites WHERE ref IN (" + favPlaceholders + ")", favArgs);
+        try {
+            while (favCur.moveToNext()) favSet.add(favCur.getString(0));
+        } finally { favCur.close(); }
+
+        Map<String, String> tmdbMap = new HashMap<>();
+        List<String> cacheKeys = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            int kind = kinds.get(i);
+            if (kind != LIVE) cacheKeys.add((kind == EPISODE ? "s:" : "m:") + fold(rows.get(i)[1]));
+        }
+        if (!cacheKeys.isEmpty()) {
+            StringBuilder tmdbPlaceholders = new StringBuilder();
+            String[] tmdbArgs = cacheKeys.toArray(new String[0]);
+            for (int i = 0; i < tmdbArgs.length; i++) {
+                if (i > 0) tmdbPlaceholders.append(',');
+                tmdbPlaceholders.append('?');
+            }
+            Cursor tmdbCur = db.rawQuery("SELECT cache_key, payload FROM tmdb_cache WHERE cache_key IN (" + tmdbPlaceholders + ")", tmdbArgs);
+            try {
+                while (tmdbCur.moveToNext()) tmdbMap.put(tmdbCur.getString(0), tmdbCur.getString(1));
+            } finally { tmdbCur.close(); }
+        }
+
+        for (int i = 0; i < rows.size(); i++) {
+            String[] row = rows.get(i);
+            int kind = kinds.get(i);
+            JSONObject item = new JSONObject();
+            item.put("id", row[0]);
+            item.put("title", row[1]);
+            item.put("kind", kind == FILM ? "film" : kind == EPISODE ? "series" : "live");
+            String image = art(row[2]);
+            if (image != null) {
+                item.put("poster", image);
+                if (kind == LIVE) item.put("backdrop", image);
+            }
+            JSONArray genres = new JSONArray();
+            if (row[3] != null && !row[3].isEmpty()) genres.put(row[3]);
+            item.put("genres", genres);
+            if (row[3] != null && !row[3].isEmpty()) item.put("group", row[3]);
+            item.put("favorite", favSet.contains(row[0]));
+            if (kind != LIVE) {
+                String key = (kind == EPISODE ? "s:" : "m:") + fold(row[1]);
+                applyTmdbPayload(item, tmdbMap.get(key));
+            }
+            items.put(item);
+        }
         return items;
     }
 

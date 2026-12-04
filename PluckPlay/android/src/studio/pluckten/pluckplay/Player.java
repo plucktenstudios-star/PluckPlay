@@ -458,9 +458,15 @@ public final class Player extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private boolean wasPlaying;
+
     @Override protected void onResume() {
         super.onResume();
         immersive();
+        if (video != null && prepared && wasPlaying && !video.isPlaying()) {
+            video.start();
+            updatePlayButton();
+        }
         handler.postDelayed(ticker, 500);
         handler.postDelayed(saver, 15_000);
     }
@@ -475,8 +481,9 @@ public final class Player extends Activity {
         handler.removeCallbacks(saver);
         handler.removeCallbacks(hideHud);
         if (video != null) {
-            save();
+            wasPlaying = prepared && video.isPlaying();
             if (prepared && video.getCurrentPosition() > 0) position = video.getCurrentPosition();
+            save();
             video.pause();
         }
         super.onPause();

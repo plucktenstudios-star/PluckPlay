@@ -3,7 +3,9 @@ package studio.pluckten.pluckplay;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -22,11 +24,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Arrays;
 
 /** Baixa o APK novo publicado no GitHub e instala por cima da versão atual com o PackageInstaller. */
 final class Updater {
     static final String ACTION_INSTALLED = "studio.pluckten.pluckplay.INSTALL_STATUS";
+    private static final String PREFS = "pluckplay_updater";
+    private static final String KEY_PENDING_PATH = "pending_apk_path";
     private static final long MAX_SIZE = 150L * 1024 * 1024;
     private final Activity activity;
     private File pending;
@@ -34,6 +39,26 @@ final class Updater {
 
     Updater(Activity activity) {
         this.activity = activity;
+        String saved = prefs().getString(KEY_PENDING_PATH, null);
+        if (saved != null) {
+            File file = new File(saved);
+            if (file.isFile()) this.pending = file;
+            else prefs().edit().remove(KEY_PENDING_PATH).apply();
+        }
+    }
+
+    private SharedPreferences prefs() {
+        return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private void setPending(File file) {
+        this.pending = file;
+        if (file != null) prefs().edit().putString(KEY_PENDING_PATH, file.getAbsolutePath()).apply();
+        else prefs().edit().remove(KEY_PENDING_PATH).apply();
+    }
+
+    private boolean uiAlive() {
+        return !activity.isFinishing() && !activity.isDestroyed();
     }
 
     boolean busy() {
@@ -41,8 +66,10 @@ final class Updater {
     }
 
     void offer(PreviewUpdates.Release release) {
-        new AlertDialog.Builder(activity).setTitle("Atualização disponível")
-            .setMessage("Uma nova versão do PluckPlay está pronta. Seus favoritos, playlists e histórico continuam salvos.")
+        if (!uiAlive()) return;
+        String label = release.versionName != null && !release.versionName.isEmpty() ? "v" + release.versionName : "nova versão";
+        new AlertDialog.Builder(activity).setTitle("Atualização disponível (" + label + ")")
+            .setMessage("A versão " + label + " do PluckPlay está pronta. Seus favoritos, playlists e histórico continuam salvos.")
             .setNegativeButton("Mais tarde", null)
             .setPositiveButton("Atualizar agora", (dialog, which) -> download(release)).show();
     }
@@ -69,7 +96,7 @@ final class Updater {
                 if (folder != null && !folder.isDirectory() && !folder.mkdirs()) throw new IOException("Sem espaço para a atualização.");
                 File[] old = folder == null ? null : folder.listFiles();
                 if (old != null) for (File file : old) if (!file.equals(target)) file.delete();
-                HttpURLConnection connection = LocalLibrary.open(release.url);
+                HttpURLConnection connection = openHttps(release.url);
                 long total = connection.getContentLengthLong();
                 if (total > MAX_SIZE) throw new IOException("Arquivo de atualização muito grande.");
                 try (InputStream input = connection.getInputStream(); OutputStream output = new FileOutputStream(target)) {
@@ -85,6 +112,7 @@ final class Updater {
                             lastPercent = percent;
                             final long done = received;
                             activity.runOnUiThread(() -> {
+                                if (!uiAlive()) return;
                                 if (percent >= 0) { bar.setIndeterminate(false); bar.setProgress(percent); }
                                 label.setText(String.format("Baixando… %.1f MB", done / 1048576.0));
                             });
@@ -95,20 +123,46 @@ final class Updater {
                 }
                 verify(target, release.version);
                 activity.runOnUiThread(() -> {
-                    dialog.dismiss();
+                    if (uiAlive() && dialog.isShowing()) dialog.dismiss();
                     busy = false;
-                    pending = target;
-                    installWhenAllowed();
+                    setPending(target);
+                    if (uiAlive()) installWhenAllowed();
                 });
             } catch (IOException | RuntimeException failure) {
                 target.delete();
                 activity.runOnUiThread(() -> {
-                    dialog.dismiss();
+                    if (uiAlive() && dialog.isShowing()) dialog.dismiss();
                     busy = false;
-                    toast("Não foi possível baixar a atualização. " + (failure.getMessage() == null ? "" : failure.getMessage()));
+                    if (uiAlive()) toast("Não foi possível baixar a atualização. " + (failure.getMessage() == null ? "" : failure.getMessage()));
                 });
             }
         }, "PluckPlay update download").start();
+    }
+
+    private static HttpURLConnection openHttps(String initial) throws IOException {
+        URL current = new URL(initial);
+        for (int hops = 0; hops < 6; hops++) {
+            if (!"https".equalsIgnoreCase(current.getProtocol())) throw new IOException("Download inseguro bloqueado.");
+            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(15_000);
+            connection.setReadTimeout(30_000);
+            connection.setRequestProperty("User-Agent", "PluckPlay-Android");
+            int code = connection.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String location = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (location == null || location.isEmpty()) throw new IOException("Redirecionamento inválido.");
+                current = new URL(current, location);
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                connection.disconnect();
+                throw new IOException("HTTP " + code);
+            }
+            return connection;
+        }
+        throw new IOException("Muitos redirecionamentos.");
     }
 
     /** Confere se o APK é do PluckPlay, mais novo e assinado pela mesma chave. */
@@ -120,9 +174,11 @@ final class Updater {
             throw new IOException("O arquivo baixado não é o PluckPlay.");
         try {
             PackageInfo installed = manager.getPackageInfo(activity.getPackageName(), flags);
-            if (version(downloaded) <= version(installed)) throw new IOException("A versão baixada não é mais nova.");
+            long downloadedVersion = version(downloaded);
+            if (downloadedVersion <= version(installed) || (expected > 0 && downloadedVersion != expected))
+                throw new IOException("A versão baixada não confere.");
             Signature[] mine = signatures(installed), theirs = signatures(downloaded);
-            if (mine != null && theirs != null && !Arrays.equals(mine, theirs))
+            if (mine == null || mine.length == 0 || theirs == null || theirs.length == 0 || !Arrays.equals(mine, theirs))
                 throw new IOException("A assinatura do arquivo não confere.");
         } catch (PackageManager.NameNotFoundException impossible) {
             throw new IOException("Instalação atual não encontrada.");
@@ -146,37 +202,39 @@ final class Updater {
     }
 
     private void installWhenAllowed() {
-        if (pending == null) return;
+        if (pending == null || !uiAlive()) return;
+        if (!pending.isFile()) { setPending(null); return; }
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity).setTitle("Permitir atualizações")
                 .setMessage("Para instalar a nova versão, permita que o PluckPlay instale apps. Ative a opção e volte para o PluckPlay.")
-                .setNegativeButton("Cancelar", (dialog, which) -> pending = null)
+                .setNegativeButton("Cancelar", (dialog, which) -> setPending(null))
                 .setPositiveButton("Abrir ajustes", (dialog, which) -> {
                     try {
                         activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + activity.getPackageName())));
                     } catch (RuntimeException unavailable) {
-                        pending = null;
+                        setPending(null);
                         toast("Abra os ajustes do Android e permita que o PluckPlay instale apps.");
                     }
                 }).show();
             return;
         }
         File apk = pending;
-        pending = null;
+        setPending(null);
         install(apk);
     }
 
     private void install(File apk) {
         busy = true;
         new Thread(() -> {
+            PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
+            int sessionId = -1;
             try {
-                PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(activity.getPackageName());
                 params.setSize(apk.length());
-                int id = installer.createSession(params);
-                try (PackageInstaller.Session session = installer.openSession(id)) {
+                sessionId = installer.createSession(params);
+                try (PackageInstaller.Session session = installer.openSession(sessionId)) {
                     try (InputStream input = new FileInputStream(apk); OutputStream output = session.openWrite("pluckplay.apk", 0, apk.length())) {
                         byte[] buffer = new byte[64 * 1024];
                         for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
@@ -186,12 +244,16 @@ final class Updater {
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                     PendingIntent status = PendingIntent.getActivity(activity, 7, callback, flags);
                     session.commit(status.getIntentSender());
+                    sessionId = -1;
                 }
                 activity.runOnUiThread(() -> busy = false);
             } catch (IOException | RuntimeException failure) {
+                if (sessionId >= 0) {
+                    try { installer.abandonSession(sessionId); } catch (RuntimeException ignored) {}
+                }
                 activity.runOnUiThread(() -> {
                     busy = false;
-                    toast("Não foi possível iniciar a instalação.");
+                    if (uiAlive()) toast("Não foi possível iniciar a instalação.");
                 });
             }
         }, "PluckPlay update install").start();

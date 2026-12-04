@@ -6,11 +6,18 @@ const publishable = [
   Deno.env.get('SUPABASE_ANON_KEY') ?? '',
 ].filter(Boolean);
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'apikey, authorization, content-type',
+};
+
 function json(body: unknown, status = 200, cache = false) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
       ...(cache ? { 'Cache-Control': 'public, max-age=86400' } : {}),
     },
   });
@@ -22,6 +29,7 @@ async function tmdbGet(path: string, token: string) {
     ? `${TMDB_API}${path}`
     : `${TMDB_API}${path}${path.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(token)}`;
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(10_000),
     headers: {
       Accept: 'application/json',
       ...(isBearer ? { Authorization: `Bearer ${token}` } : {}),
@@ -50,6 +58,7 @@ function pickCert(entries: Array<{ iso_3166_1?: string; rating?: string; release
 }
 
 Deno.serve(async request => {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
   const apikey = request.headers.get('apikey') ?? '';
   if (!apikey || !publishable.includes(apikey)) return json({ error: 'Unauthorized' }, 401);
@@ -98,7 +107,7 @@ Deno.serve(async request => {
       if (cert) out.certification = cert;
     }
     return json(out, 200, true);
-  } catch (err) {
-    return json({ error: 'TMDB lookup failed', detail: err instanceof Error ? err.message : String(err) }, 502);
+  } catch {
+    return json({ error: 'TMDB lookup failed' }, 502);
   }
 });

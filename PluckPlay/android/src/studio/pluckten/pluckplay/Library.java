@@ -40,7 +40,8 @@ public final class Library extends Activity {
     private WebView web;
     private boolean checkingUpdates;
     private Updater updater;
-    private QrImportServer qrServer;
+    private final Object qrLock = new Object();
+    private volatile QrImportServer qrServer;
     private int pickRequest;
     private final ExecutorService catalogWorker = Executors.newFixedThreadPool(4);
     private final ExecutorService importWorker = Executors.newSingleThreadExecutor();
@@ -289,15 +290,18 @@ public final class Library extends Activity {
 
         @JavascriptInterface public String startQrImport() {
             try {
-                if (qrServer == null) {
-                    qrServer = new QrImportServer(Library.this, msg -> runOnUiThread(() -> {
-                        if (!isDestroyed() && web != null) {
-                            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pluckplay:qr-imported',{detail:"
-                                + JSONObject.quote(msg) + "}))", null);
-                        }
-                    }));
+                synchronized (qrLock) {
+                    if (isDestroyed() || isFinishing()) return "";
+                    if (qrServer == null) {
+                        qrServer = new QrImportServer(Library.this, importWorker, msg -> runOnUiThread(() -> {
+                            if (!isDestroyed() && web != null) {
+                                web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pluckplay:qr-imported',{detail:"
+                                    + JSONObject.quote(msg) + "}))", null);
+                            }
+                        }));
+                    }
+                    return qrServer.start();
                 }
-                return qrServer.start();
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> toast(message(failure, "Conecte o aparelho ao Wi-Fi.")));
                 return "";
@@ -305,7 +309,9 @@ public final class Library extends Activity {
         }
 
         @JavascriptInterface public void stopQrImport() {
-            if (qrServer != null) qrServer.stop();
+            synchronized (qrLock) {
+                if (qrServer != null) qrServer.stop();
+            }
         }
     }
 
@@ -316,6 +322,7 @@ public final class Library extends Activity {
         pickRequest = 0;
         Uri uri = data == null ? null : data.getData();
         if (result != RESULT_OK || uri == null) { reply(id, "null", null); return; }
+        if (importWorker.isShutdown()) { reply(id, null, "Importação indisponível."); return; }
         importWorker.execute(() -> {
             String name = "Playlist";
             try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -369,7 +376,9 @@ public final class Library extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (qrServer != null) qrServer.stop();
+        synchronized (qrLock) {
+            if (qrServer != null) { qrServer.stop(); qrServer = null; }
+        }
         catalogWorker.shutdownNow();
         importWorker.shutdownNow();
         if (web != null) {

@@ -43,9 +43,13 @@ export function TizenPlayer({ stream, onProgress, onClose }: {
   const [error, setError] = useState('')
   const [currentMs, setCurrentMs] = useState(stream.position || 0)
   const [durationMs, setDurationMs] = useState(0)
+  const durationRef = useRef(0)
+  durationRef.current = durationMs
   const [hudVisible, setHudVisible] = useState(true)
   const hideTimer = useRef<number | undefined>(undefined)
   const usingAvPlay = Boolean(getAvPlay())
+
+  useEffect(() => () => { if (hideTimer.current) window.clearTimeout(hideTimer.current) }, [])
 
   const showHud = useCallback(() => {
     setHudVisible(true)
@@ -75,7 +79,7 @@ export function TizenPlayer({ stream, onProgress, onClose }: {
           onbufferingstart: () => { if (!disposed) setLoading(true) },
           onbufferingcomplete: () => { if (!disposed) setLoading(false) },
           oncurrentplaytime: (ms: unknown) => { if (!disposed && typeof ms === 'number') setCurrentMs(ms) },
-          onstreamcompleted: () => { if (!disposed) { saveNow(durationMs, durationMs); onClose() } },
+          onstreamcompleted: () => { if (!disposed) { const dur = durationRef.current || av.getDuration() || 0; saveNow(dur, dur); onClose() } },
           onerror: () => { if (!disposed) { setError('Não foi possível reproduzir este vídeo na TV.'); setLoading(false) } },
         })
         av.prepareAsync(() => {
@@ -122,15 +126,18 @@ export function TizenPlayer({ stream, onProgress, onClose }: {
       void video.play().then(() => { setPlaying(true); setLoading(false) }).catch(() => setLoading(false))
     }
     const onTime = () => setCurrentMs(video.currentTime * 1000)
+    const onEnded = () => { const dur = (video.duration || 0) * 1000; saveNow(dur, dur); onClose() }
     const onErr = () => { setError('Formato não suportado no navegador (use na TV Samsung com AVPlay).'); setLoading(false) }
     video.addEventListener('loadedmetadata', onMeta)
     video.addEventListener('timeupdate', onTime)
+    video.addEventListener('ended', onEnded)
     video.addEventListener('error', onErr)
     const saveTimer = window.setInterval(() => saveNow(video.currentTime * 1000, (video.duration || 0) * 1000), 15_000)
     return () => {
       window.clearInterval(saveTimer)
       video.removeEventListener('loadedmetadata', onMeta)
       video.removeEventListener('timeupdate', onTime)
+      video.removeEventListener('ended', onEnded)
       video.removeEventListener('error', onErr)
     }
   }, [stream])
@@ -174,6 +181,8 @@ export function TizenPlayer({ stream, onProgress, onClose }: {
       if (e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 10009) {
         e.preventDefault()
         closePlayer()
+      } else if (error) {
+        return
       } else if (e.key === ' ' || e.key === 'Enter' || e.keyCode === 10252) {
         e.preventDefault()
         togglePlay()
@@ -189,7 +198,7 @@ export function TizenPlayer({ stream, onProgress, onClose }: {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePlayer, playing, seekBy, showHud, togglePlay])
+  }, [closePlayer, error, playing, seekBy, showHud, togglePlay])
 
   const pct = durationMs > 0 ? Math.min(100, Math.max(0, (currentMs / durationMs) * 100)) : 0
 

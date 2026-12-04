@@ -76,9 +76,9 @@ export function cloudLibrary(transport: Transport): Library & {
       const terms = folded(query.term ?? '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().slice(0, 90)
       const mine = query.mine ? saved().filter(isId) : undefined
       if (mine && !mine.length) return { items: [], more: false }
-      const category = query.genre?.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+      const category = query.genre?.trim()
       const rows = await films({ offset: String(offset), limit: String(limit + 1),
-        ...(query.kind ? { kind: `eq.${query.kind}` } : {}), ...(category ? { category: `eq."${category}"` } : {}),
+        ...(query.kind ? { kind: `eq.${query.kind}` } : {}), ...(category ? { category: `eq.${category}` } : {}),
         ...(terms ? { search: `ilike.*${terms}*` } : {}), ...(mine ? { id: `in.(${mine.join(',')})` } : {}),
       })
       return { items: rows.slice(0, limit).map(row => withFavorite(row.card)), more: rows.length > limit }
@@ -89,7 +89,7 @@ export function cloudLibrary(transport: Transport): Library & {
       const [row] = await films({ id: `eq.${id}`, limit: '1' })
       if (!row) throw new Error('Título indisponível.')
       const related = await films({ kind: `eq.${row.card.kind}`, id: `neq.${id}`, limit: '10',
-        category: `eq."${row.category.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` })
+        category: `eq.${row.category}` })
       const seasons = (row.card.seasonNumbers ?? []).map(number => ({ number, name: `Temporada ${number}`, episodes: [] }))
       return { title: withFavorite(row.card), related: related.map(item => withFavorite(item.card)), seasons }
     },

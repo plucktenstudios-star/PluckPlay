@@ -45,7 +45,17 @@ function connect(app, window, root, verifyPlayer = false, publicConfig = null) {
   proc.on('error', () => finish(new Error('O serviço do catálogo não abriu.')))
   proc.on('exit', () => finish(new Error('O serviço do catálogo foi encerrado.')))
   proc.stdin.on('error', () => finish(new Error('Falha na conexão com o catálogo.')))
-  app.once('before-quit', () => proc.stdin.end())
+  let activePlayer = null
+  function stopPlayer() {
+    if (activePlayer && !activePlayer.killed) {
+      try { activePlayer.kill() } catch {}
+    }
+    activePlayer = null
+  }
+  app.once('before-quit', () => {
+    stopPlayer()
+    proc.stdin.end()
+  })
 
   function call(operation, args = []) {
     return new Promise((resolve, reject) => {
@@ -63,11 +73,17 @@ function connect(app, window, root, verifyPlayer = false, publicConfig = null) {
 
   function native(action, vlcDirectory) {
     const playerEnv = vlcDirectory ? { ...env, VLC_PLUGIN_PATH: path.join(vlcDirectory, 'plugins') } : env
+    stopPlayer()
     return new Promise((resolve, reject) => {
       const args = [...playArgs, action]
       if (verifyPlayer) args.push('--verify-native')
       const player = spawn(runtime, args, { cwd: root, env: playerEnv, windowsHide: true, stdio: verifyPlayer ? 'inherit' : 'ignore' })
-      player.once('error', () => reject(new Error('Não foi possível abrir o player nativo.')))
+      activePlayer = player
+      player.once('exit', () => { if (activePlayer === player) activePlayer = null })
+      player.once('error', () => {
+        if (activePlayer === player) activePlayer = null
+        reject(new Error('Não foi possível abrir o player nativo.'))
+      })
       if (verifyPlayer) player.once('exit', code => code === 0 ? resolve() : reject(new Error('O vídeo de teste não foi reproduzido.')))
       else player.once('spawn', resolve)
     })

@@ -273,8 +273,15 @@ class CinemaPlayer(App):
             self.volume_slider.set(self.last_volume)
 
     def popup(self, button, entries, current=None):
+        previous = getattr(self, '_popup_menu', None)
+        if previous is not None:
+            try:
+                previous.destroy()
+            except tk.TclError:
+                pass
         menu = tk.Menu(self.root, tearoff=False, bg=GLASS, fg=INK, activebackground=EDGE, activeforeground=INK,
                        bd=0, font=font(11))
+        self._popup_menu = menu
         for key, label, action in entries:
             menu.add_command(label=('✓  ' if key == current else '     ') + label, command=action,
                              state='normal' if action else 'disabled')
@@ -303,7 +310,7 @@ class CinemaPlayer(App):
         self.popup(button, entries or [(None, 'Qualidade original', None)], item.get('id'))
 
     def switch(self, row):
-        if row['id'] != self.current.get('id'):
+        if not self.current or row['id'] != self.current.get('id'):
             self.start_item(dict(row, position=self.position))
 
     def toggle_panel(self):
@@ -313,16 +320,18 @@ class CinemaPlayer(App):
             self.images.hide('detail')
             if self.state == 4:
                 self.set_play_status('Em pausa')
-        else:
+        elif self.current:
             self.show_panel('Episódios' if self.current.get('kind') == 'Séries' else 'Detalhes')
 
     def show_panel(self, tab):
+        item = self.current
+        if not item:
+            return
         self.tab = tab
         self.images.hide('detail')
         for widget in (*self.panel_tabs.winfo_children(), *self.panel_body.winfo_children()):
             widget.destroy()
-        item = self.current
-        tabs = ['Episódios', 'Detalhes', 'Relacionados'] if item['kind'] == 'Séries' else ['Detalhes', 'Relacionados']
+        tabs = ['Episódios', 'Detalhes', 'Relacionados'] if item.get('kind') == 'Séries' else ['Detalhes', 'Relacionados']
         for title in tabs:
             button = Control(self.panel_tabs, title, partial(self.show_panel, title), variant='tab', height=35)
             button.select(tab == title)

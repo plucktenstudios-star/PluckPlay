@@ -184,7 +184,9 @@ export async function fetchCloudProfileState(
   }
 }
 
-export async function saveCloudProfileState(
+let stateWriteQueue: Promise<unknown> = Promise.resolve()
+
+export function saveCloudProfileState(
   accessToken: string,
   apikey: string,
   email: string,
@@ -196,27 +198,31 @@ export async function saveCloudProfileState(
     watching: state.watching.slice(0, 20),
   }
   saveLocalProfileState(email, profileId, clean)
-  if (!accessToken || !apikey || !profileId) return false
-  try {
-    const getRes = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
-      method: 'GET',
-      headers: { apikey, Authorization: `Bearer ${accessToken}` },
-    })
-    const existing = getRes.ok
-      ? ((await getRes.json()) as { user_metadata?: { pluckplay_state?: Record<string, ProfileCloudState> } })?.user_metadata?.pluckplay_state ?? {}
-      : {}
-    const nextMap = { ...existing, [profileId]: clean }
-    const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey,
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({ data: { pluckplay_state: nextMap } }),
-    })
-    return response.ok
-  } catch {
-    return false
+  if (!accessToken || !apikey || !profileId) return Promise.resolve(false)
+  const run = async (): Promise<boolean> => {
+    try {
+      const getRes = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+        method: 'GET',
+        headers: { apikey, Authorization: `Bearer ${accessToken}` },
+      })
+      if (!getRes.ok) return false
+      const existing = ((await getRes.json()) as { user_metadata?: { pluckplay_state?: Record<string, ProfileCloudState> } })?.user_metadata?.pluckplay_state ?? {}
+      const nextMap = { ...existing, [profileId]: clean }
+      const response = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ data: { pluckplay_state: nextMap } }),
+      })
+      return response.ok
+    } catch {
+      return false
+    }
   }
+  const next = stateWriteQueue.then(run, run)
+  stateWriteQueue = next.catch(() => false)
+  return next
 }
