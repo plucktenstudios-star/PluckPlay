@@ -89,3 +89,22 @@ export async function refreshSession(session: AuthSession, apikey: string): Prom
     return null
   }
 }
+
+export async function fetchRemoteCatalogUrl(accessToken: string, apikey: string): Promise<string> {
+  if (!accessToken || !apikey) return ''
+  try {
+    const response = await fetch(`${SUPABASE_ORIGIN}/rest/v1/pluckplay_config?key=eq.catalog_url&select=value&limit=1`, {
+      headers: {
+        Accept: 'application/json',
+        apikey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    })
+    if (!response.ok) return ''
+    const rows = await response.json() as Array<{ value?: string }>
+    const url = rows?.[0]?.value?.trim() || ''
+    return /^https?:\/\//i.test(url) ? url : ''
+  } catch {
+    return ''
+  }
+}

@@ -1,17 +1,24 @@
-# PluckPlay para Windows
+# PluckPlay
 
-## Prévia portátil 2.0
+Player de filmes e séries para **Windows**, **Android / Android TV / Fire TV Stick**, além de bases experimentais para **Samsung Tizen** e **iOS**.
 
-[**Baixar a prévia portátil para Windows x64**](https://github.com/plucktenstudios-star/PluckPlay/releases/tag/v2.0.0-preview.1)
+## Downloads (última versão)
 
-Extraia o ZIP inteiro e abra `PluckPlay.exe`. O VLC vem incluído. Você pode explorar a demonstração ou importar sua playlist M3U ou M3U8. Consulte as [instruções de desenvolvimento e empacotamento](PluckPlay/desktop/README.md) para gerar o ZIP a partir do código.
+- **Página oficial de download:** [**Acessar página de download**](https://plucktenstudios-star.github.io/PluckPlay/) *(ou via Releases abaixo)*
+- **Todos os lançamentos (Windows `.exe` / `.zip` e Android `.apk`):** [**GitHub Releases (última versão)**](https://github.com/plucktenstudios-star/PluckPlay/releases/latest)
 
-## Versão instalável
+### Windows (PC)
+1. Baixe o instalador `PluckPlay-...-Windows-x64-Setup.exe` em [**Releases**](https://github.com/plucktenstudios-star/PluckPlay/releases/latest).
+2. Execute o instalador para criar o atalho na Área de Trabalho (o player **VLC** já vem incluído).
+3. Nas próximas versões, o app avisa e atualiza automaticamente por cima.
 
-[**Baixar PluckPlay para Windows x64**](https://github.com/plucktenstudios-star/PluckPlay/releases/latest/download/PluckPlay-Setup-x64.exe) · [Ver versões](https://github.com/plucktenstudios-star/PluckPlay/releases)
+### Android / Android TV / Fire Stick
+1. Baixe o `PluckPlay-Android-....apk` em [**Releases**](https://github.com/plucktenstudios-star/PluckPlay/releases/latest) (ou pelo app **Downloader** na TV/Fire Stick).
+2. Instale o APK e faça login para sincronizar seus perfis, favoritos e progresso.
 
-O PluckPlay é um player para importar suas playlists M3U e M3U8 e navegar por filmes, séries e canais. Ele reúne favoritos, histórico, filtros de gênero e estúdio e busca de capas pelo TMDB.
-
-Abra o instalador e siga as instruções. Para reproduzir vídeos, o app usa o [VLC 3 de 64 bits](https://www.videolan.org/vlc/).
-
-Depois de instalado, o PluckPlay avisa quando uma versão nova está disponível. Para consultar manualmente, abra **Configurações → Verificar atualizações**.
+## Recursos
+- **Perfis na nuvem (até 4 perfis por conta):** com *Continue assistindo* e *Minha lista* sincronizados entre dispositivos via Supabase.
+- **Agrupamento inteligente de versões:** edições `4K`, `1080p`, `Legendado` e `Dublado` agrupadas em um único card.
+- **Modo leve automático para TVs Android antigas / baixa RAM:** otimizado para TCL, Fire Stick e projetores como HY300.
+- **Capas e sinopses automáticas:** integração com o TMDB em português.
+- **Construção e empacotamento:** consulte [PluckPlay/desktop/README.md](PluckPlay/desktop/README.md) e [PluckPlay/tizen/README.md](PluckPlay/tizen/README.md).

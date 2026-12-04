@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Art, CatalogGrid, Meta, Rail, SaveButton } from './components'
 import { androidLocalLibrary, type AndroidBridge } from './android-library'
-import { clearSession, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
+import { clearSession, fetchRemoteCatalogUrl, loadSession, loginWithPassword, refreshSession, type AuthSession } from './auth'
 import { androidCatalogTransport, cloudLibrary, setCloudLookup } from './cloud-library'
 import { demonstration, type Detail, type Episode, type Home, type Kind, type PlaybackSettings, type Title, type TitleMetadata } from './library'
 import { AVATARS, MAX_PROFILES, avatarById, fetchCloudProfiles, fetchCloudProfileState, loadLocalProfileState, loadProfiles, mediaSyncKey, saveCloudProfiles, saveCloudProfileState, saveProfiles, type Profile, type ProfileCloudState } from './profiles'
@@ -61,7 +61,6 @@ if (tizenLocal) {
 const api = online ?? androidLocal ?? tizenLocal ?? connected ?? demonstration
 const publicMode = Boolean(online || connected?.publicMode)
 let publicBoot: Promise<void> | undefined
-const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u'
 const labels: Record<Page, string> = {
   home: 'Início', film: 'Filmes', series: 'Séries', live: 'TV ao vivo', mine: 'Minha lista', search: 'Busca', settings: 'Configurações',
 }
@@ -606,11 +605,16 @@ function App() {
         setHome(data)
         setPublicReady(true)
         const empty = !data.features.length && !data.watching.length && !data.around.length && !data.films.length && !data.series.length && !(data.live?.length)
-        if (empty && !publicMode && (androidLocal || connected) && !autoBootAttempted.current && !localStorage.getItem('pluckplay-cleared')) {
+        if (empty && !publicMode && (androidLocal || connected || tizenLocal) && !autoBootAttempted.current && !localStorage.getItem('pluckplay-cleared') && session && supabaseKey) {
           autoBootAttempted.current = true
           setBootstrapping(true)
-          void api.importUrl(DEFAULT_CATALOG_URL)
-            .then(() => { if (current) setRevision(value => value + 1) })
+          void (async () => {
+            const valid = await refreshSession(session, supabaseKey)
+            const remoteUrl = valid ? await fetchRemoteCatalogUrl(valid.accessToken, supabaseKey) : ''
+            if (!remoteUrl) return
+            await api.importUrl(remoteUrl)
+            if (current) setRevision(value => value + 1)
+          })()
             .catch(() => {
               if (current) {
                 setHomeError(true)
@@ -861,9 +865,12 @@ function App() {
               : <section className="empty-home frame page-start">
                 <h1>Catálogo PluckPlay</h1>
                 {!publicMode && <div className="feature-actions">
-                  <button className="primary-button" disabled={busy} onClick={() => perform(() => {
+                  <button className="primary-button" disabled={busy} onClick={() => perform(async () => {
                     localStorage.removeItem('pluckplay-cleared')
-                    return api.importUrl(DEFAULT_CATALOG_URL)
+                    const valid = session && supabaseKey ? await refreshSession(session, supabaseKey) : null
+                    const remoteUrl = valid ? await fetchRemoteCatalogUrl(valid.accessToken, supabaseKey) : ''
+                    if (!remoteUrl) throw new Error('Nenhum catálogo padrão configurado no Supabase ainda. Use Importar por link.')
+                    return api.importUrl(remoteUrl)
                   })}><Play /> Carregar catálogo PluckPlay</button>
                   <button className="quiet-button" onClick={() => navigate('settings')}><Settings /> Configurações</button>
                 </div>}
