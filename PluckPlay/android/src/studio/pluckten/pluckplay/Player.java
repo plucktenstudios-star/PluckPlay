@@ -203,8 +203,15 @@ public final class Player extends Activity {
             remainingView = timeLabel("-0:00");
 
             seekBar = new SeekBar(this);
+            seekBar.setFocusable(true);
+            seekBar.setFocusableInTouchMode(false);
+            seekBar.setPadding(dp(8), dp(8), dp(8), dp(8));
+            seekBar.setBackground(focusablePill(0x00000000, 0x33B897FF, 0x00000000, dp(10)));
             seekBar.getProgressDrawable().setColorFilter(0xFFB897FF, PorterDuff.Mode.SRC_IN);
             seekBar.getThumb().setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            seekBar.setOnFocusChangeListener((v, hasFocus) -> {
+                seekBar.getThumb().setColorFilter(hasFocus ? 0xFFB897FF : Color.WHITE, PorterDuff.Mode.SRC_IN);
+            });
             seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     if (fromUser && prepared) updateLabels(value, video.getDuration());
@@ -433,6 +440,22 @@ public final class Player extends Activity {
                     return true;
                 }
             } else if (code != KeyEvent.KEYCODE_BACK) {
+                if (!live && seekBar != null && seekBar.hasFocus()) {
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                        seekBy(-15_000);
+                        scheduleHide();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        seekBy(15_000);
+                        scheduleHide();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                        togglePlayPause();
+                        return true;
+                    }
+                }
                 scheduleHide();
             }
         }

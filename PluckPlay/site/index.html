@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PluckPlay — Baixe para TV, Celular e PC</title>
   <meta name="description" content="Baixe o PluckPlay para Android, TV Box, Fire TV Stick, Windows e Roku TV." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
       color-scheme: dark;
@@ -12,9 +15,9 @@
       --surface: #12101a;
       --surface-2: #191625;
       --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(184, 151, 255, 0.36);
+      --border-strong: rgba(184, 151, 255, 0.38);
       --ink: #f7f5fc;
-      --muted: #a8a0ba;
+      --muted: #b4acc6;
       --accent: #9868ff;
       --accent-dark: #6335d4;
       --accent-soft: rgba(152, 104, 255, 0.14);
@@ -24,22 +27,27 @@
     body {
       margin: 0;
       min-height: 100dvh;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
       background:
         radial-gradient(900px 460px at 50% -120px, rgba(136, 81, 240, 0.30), transparent 70%),
         radial-gradient(600px 380px at 88% 12%, rgba(92, 49, 207, 0.16), transparent 72%),
         var(--bg);
       color: var(--ink);
-      line-height: 1.5;
+      line-height: 1.6;
+    }
+    h1, h2, h3, .brand {
+      font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
     }
     a { color: inherit; }
     code {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.9em;
-      background: rgba(255, 255, 255, 0.07);
-      padding: 2px 6px;
+      font-size: 0.88em;
+      background: rgba(152, 104, 255, 0.14);
+      border: 1px solid rgba(152, 104, 255, 0.24);
+      padding: 2px 7px;
       border-radius: 6px;
-      color: #dfd0ff;
+      color: #e4d8ff;
     }
     .container {
       width: min(1060px, 100%);
@@ -99,17 +107,16 @@
     }
     .hero h1 {
       margin: 0 0 14px;
-      font-size: clamp(32px, 5vw, 52px);
-      line-height: 1.06;
-      letter-spacing: -0.04em;
-      background: linear-gradient(180deg, #ffffff 35%, #cbb6f7 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      font-size: clamp(32px, 5vw, 50px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      color: #ffffff;
     }
     .hero p {
       margin: 0;
       color: var(--muted);
-      font-size: clamp(15px, 2vw, 18px);
+      font-size: clamp(15px, 2vw, 17.5px);
     }
     .grid {
       display: grid;
@@ -162,13 +169,14 @@
     }
     .card h2 {
       margin: 0;
-      font-size: 21px;
+      font-size: 20px;
+      font-weight: 700;
       letter-spacing: -0.02em;
     }
     .card p {
       margin: 0;
       color: var(--muted);
-      font-size: 14px;
+      font-size: 14.5px;
       flex: 1;
     }
     .shortcut-row {
@@ -183,6 +191,7 @@
     }
     .shortcut-row code {
       background: none;
+      border: 0;
       padding: 0;
       font-size: 12.5px;
       color: #ded0ff;
@@ -234,8 +243,9 @@
     }
     .guide-header h2 {
       margin: 0;
-      font-size: 24px;
-      letter-spacing: -0.03em;
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
     }
     .tabs {
       display: flex;
@@ -246,7 +256,8 @@
       border: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.04);
       color: var(--muted);
-      font-size: 14px;
+      font-family: inherit;
+      font-size: 13.5px;
       font-weight: 600;
       padding: 9px 16px;
       border-radius: 999px;
@@ -269,17 +280,17 @@
     }
     .step {
       display: grid;
-      grid-template-columns: 32px 1fr;
+      grid-template-columns: 34px 1fr;
       gap: 14px;
       align-items: start;
       background: var(--surface-2);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 14px 16px;
+      padding: 16px 18px;
     }
     .step-num {
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       display: grid;
       place-items: center;
@@ -289,16 +300,29 @@
       font-weight: 700;
       font-size: 14px;
     }
-    .step strong { display: block; margin-bottom: 4px; font-size: 15px; }
-    .step p { margin: 0; color: var(--muted); font-size: 14px; }
+    .step strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15.5px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .step p {
+      margin: 0;
+      color: #c2bad3;
+      font-size: 14.5px;
+      line-height: 1.62;
+    }
+    .step b { color: #f2edff; font-weight: 600; }
     .tip {
       margin-top: 14px;
-      padding: 12px 14px;
+      padding: 13px 16px;
       border-radius: 12px;
       background: rgba(152, 104, 255, 0.09);
       border: 1px solid rgba(152, 104, 255, 0.24);
-      color: #dfd3fa;
-      font-size: 13.5px;
+      color: #e2d7fb;
+      font-size: 14px;
+      line-height: 1.58;
     }
     .first-run {
       display: grid;
@@ -309,17 +333,18 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 18px;
+      padding: 20px;
     }
     .mini-card span {
       display: inline-block;
       font-size: 12px;
       font-weight: 700;
+      letter-spacing: 0.04em;
       color: #c8afff;
       margin-bottom: 6px;
     }
-    .mini-card h3 { margin: 0 0 6px; font-size: 16px; }
-    .mini-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .mini-card h3 { margin: 0 0 6px; font-size: 16.5px; font-weight: 700; }
+    .mini-card p { margin: 0; font-size: 14px; color: #c2bad3; line-height: 1.55; }
     footer {
       margin-top: 36px;
       text-align: center;
@@ -420,7 +445,7 @@
             <span class="step-num">1</span>
             <div>
               <strong>Instale o app Downloader no Fire Stick</strong>
-              <p>Na tela inicial do Fire Stick, clique na lupa de busca, procure por <strong>Downloader</strong> (ícone laranja) e instale pela loja da Amazon.</p>
+              <p>Na tela inicial do Fire Stick, clique na lupa de busca, procure por <b>Downloader</b> (ícone laranja) e instale pela loja da Amazon.</p>
             </div>
           </li>
           <li class="step">
@@ -434,11 +459,11 @@
             <span class="step-num">3</span>
             <div>
               <strong>Libere a permissão de instalação</strong>
-              <p>Ao tentar instalar, o Fire Stick pede permissão: toque em <strong>Configurações</strong>, ative <strong>Instalar aplicativos desconhecidos</strong> para o Downloader, volte e toque em <strong>Instalar</strong>.</p>
+              <p>Ao tentar instalar, o Fire Stick pede permissão: toque em <b>Configurações</b>, ative <b>Instalar aplicativos desconhecidos</b> para o Downloader, volte e toque em <b>Instalar</b>.</p>
             </div>
           </li>
         </ol>
-        <div class="tip"><strong>Dica:</strong> Se a opção de instalar apps desconhecidos estiver oculta, vá em <strong>Configurações → Meu Fire TV → Sobre</strong>, selecione o nome do seu Fire TV Stick e aperte o botão do meio <strong>7 vezes seguidas</strong> para liberar as Opções do desenvolvedor.</div>
+        <div class="tip"><strong>Dica:</strong> Se a opção de instalar apps desconhecidos estiver oculta, vá em <b>Configurações → Meu Fire TV → Sobre</b>, selecione o nome do seu Fire TV Stick e aperte o botão do meio <b>7 vezes seguidas</b> para liberar as Opções do desenvolvedor.</div>
       </div>
 
       <div class="guide-panel" id="panel-android" role="tabpanel">
@@ -447,14 +472,14 @@
             <span class="step-num">1</span>
             <div>
               <strong>Baixe o APK pelo botão acima</strong>
-              <p>No celular Android, TV Box ou TV TCL com Android TV, clique em <strong>Baixar APK Android</strong> (ou acesse <code id="guide-apk-2">.../apk</code> no navegador/Downloader).</p>
+              <p>No celular Android, TV Box ou TV TCL com Android TV, clique em <b>Baixar APK Android</b> (ou acesse <code id="guide-apk-2">.../apk</code> no navegador/Downloader).</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
               <strong>Toque no arquivo baixado para instalar</strong>
-              <p>Se o Android pedir na primeira vez, ative <strong>Permitir desta fonte</strong> para o navegador ou gerenciador de arquivos e conclua a instalação.</p>
+              <p>Se o Android pedir na primeira vez, ative <b>Permitir desta fonte</b> para o navegador ou gerenciador de arquivos e conclua a instalação.</p>
             </div>
           </li>
           <li class="step">
@@ -473,14 +498,14 @@
             <span class="step-num">1</span>
             <div>
               <strong>Baixe o instalador para Windows</strong>
-              <p>Clique em <strong>Baixar Instalador (.exe)</strong> acima para baixar o arquivo <code>PluckPlay-...-Setup.exe</code>.</p>
+              <p>Clique em <b>Baixar Instalador (.exe)</b> acima para baixar o arquivo <code>PluckPlay-...-Setup.exe</code>.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
               <strong>Execute e conclua a instalação</strong>
-              <p>Abra o arquivo baixado. Se o Windows SmartScreen mostrar aviso de proteção, clique em <strong>Mais informações → Executar assim mesmo</strong>. Não precisa de senha de administrador.</p>
+              <p>Abra o arquivo baixado. Se o Windows SmartScreen mostrar aviso de proteção, clique em <b>Mais informações → Executar assim mesmo</b>. Não precisa de senha de administrador.</p>
             </div>
           </li>
           <li class="step">
@@ -499,25 +524,25 @@
             <span class="step-num">1</span>
             <div>
               <strong>Anote o IP da sua TV Roku</strong>
-              <p>Na TV, vá em <strong>Configurações → Rede → Sobre</strong> e anote o <strong>Endereço IP</strong> (ex.: <code>192.168.0.25</code>).</p>
+              <p>Na TV, vá em <b>Configurações → Rede → Sobre</b> e anote o <b>Endereço IP</b> (ex.: <code>192.168.0.25</code>).</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">2</span>
             <div>
               <strong>Ative o Modo Desenvolvedor no controle remoto</strong>
-              <p>Aperte nesta sequência: <strong>Home 3x → Cima 2x → Direita → Esquerda → Direita → Esquerda → Direita</strong>. Clique em <strong>Ativar instalador e reiniciar</strong> e crie uma senha.</p>
+              <p>Aperte nesta sequência: <b>Home 3x → Cima 2x → Direita → Esquerda → Direita → Esquerda → Direita</b>. Clique em <b>Ativar instalador e reiniciar</b> e crie uma senha.</p>
             </div>
           </li>
           <li class="step">
             <span class="step-num">3</span>
             <div>
               <strong>Envie o arquivo .zip pelo navegador</strong>
-              <p>No celular ou PC (mesmo Wi-Fi da TV), baixe o pacote <code>.zip</code> acima, acesse <code>http://IP-DA-TV</code>, entre com usuário <strong>rokudev</strong> e sua senha, envie o <code>.zip</code> (sem descompactar) e clique em <strong>Install</strong>.</p>
+              <p>No celular ou PC (mesmo Wi-Fi da TV), baixe o pacote <code>.zip</code> acima, acesse <code>http://IP-DA-TV</code>, entre com usuário <b>rokudev</b> e sua senha, envie o <code>.zip</code> (sem descompactar) e clique em <b>Install</b>.</p>
             </div>
           </li>
         </ol>
-        <div class="tip"><strong>Importante sobre a Roku:</strong> A Roku suporta apenas streams em formato <strong>HLS (.m3u8)</strong> ou <strong>MP4</strong>. Arquivos <code>.mkv</code> funcionam melhor no Fire Stick, Android TV ou Windows.</div>
+        <div class="tip"><strong>Importante sobre a Roku:</strong> A Roku suporta apenas streams em formato <b>HLS (.m3u8)</b> ou <b>MP4</b>. Arquivos <code>.mkv</code> funcionam melhor no Fire Stick, Android TV ou Windows.</div>
       </div>
     </section>
 
